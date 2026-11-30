@@ -172,8 +172,9 @@ public abstract class BaseActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             flags |= PendingIntent.FLAG_MUTABLE;
         }
-        PendingIntent pending = PendingIntent.getBroadcast(
-                this, 0, new Intent(USB_PERMISSION), flags);
+        Intent permissionIntent = new Intent(USB_PERMISSION);
+        permissionIntent.setPackage(getPackageName());
+        PendingIntent pending = PendingIntent.getBroadcast(this, 0, permissionIntent, flags);
         M1005Usb.manager(this).requestPermission(device, pending);
     }
 

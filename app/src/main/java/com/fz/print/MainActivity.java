@@ -18,9 +18,9 @@ public final class MainActivity extends BaseActivity {
         super.onCreate(state);
 
         LinearLayout body = Ui.vertical(this);
-        body.addView(printerCard());
+        body.addView(m1005Card());
         Ui.gap(body, 12);
-        Ui.addWithMargin(body, m1005Card(), 12);
+        Ui.addWithMargin(body, printerCard(), 12);
         Ui.addWithMargin(body, featureCard(
                 "फ़ोटो प्रिंट",
                 "गैलरी से एक या कई फ़ोटो चुनें। एक पेज पर 1, 2 या 4 फ़ोटो लगाएँ, पेपर और ओरिएंटेशन चुनें।",
@@ -37,14 +37,12 @@ public final class MainActivity extends BaseActivity {
         LinearLayout note = Ui.card(this);
         note.addView(Ui.title(this, "प्रिंट कैसे चलता है?"));
         TextView text = Ui.body(this,
-                "सामान्य प्रिंटर Android प्रिंट डायलॉग से काम करते हैं। HP LaserJet M1005 host-based "
-                        + "है, इसलिए उसके लिए अलग सीधा XQX USB मोड दिया गया है। दोनों मोड के लिए "
-                        + "फ़ोन में OTG सपोर्ट ज़रूरी है।");
+                "M1005 के लिए ऊपर वाला बटन इस्तेमाल करें। दूसरे प्रिंटर Android प्रिंट डायलॉग से काम करते हैं।");
         text.setPadding(0, dp(6), 0, 0);
         note.addView(text);
         Ui.addWithMargin(body, note, 0);
 
-        buildScreen("FZ Print", "USB प्रिंटर से फ़ोटो और दस्तावेज़ प्रिंट करें", false, body);
+        buildScreen("FZ Print", "M1005 सीधा USB प्रिंट - सबसे आसान तरीका", false, body);
     }
 
     private LinearLayout printerCard() {
@@ -78,13 +76,13 @@ public final class MainActivity extends BaseActivity {
 
     private LinearLayout m1005Card() {
         LinearLayout card = Ui.card(this);
-        card.addView(Ui.title(this, "HP LaserJet M1005 - सीधा USB"));
+        card.addView(Ui.title(this, "HP M1005 - सबसे आसान"));
         TextView body = Ui.body(this,
-                "NokoPrint जैसा सीधा मोड: PDF को XQX/JBIG में बदलकर OTG USB पर भेजता है। "
-                        + "टेस्ट पेज, USB अनुमति और 600 dpi मोनोक्रोम प्रिंटिंग शामिल है।");
+                "फ़ोटो, PDF या टेक्स्ट फ़ाइल चुनें; ऐप खुद उसे M1005 के USB पर प्रिंट कर देगा। "
+                        + "HP printer plugin की ज़रूरत नहीं।");
         body.setPadding(0, dp(6), 0, dp(12));
         card.addView(body);
-        Button button = Ui.button(this, "M1005 USB खोलें", true);
+        Button button = Ui.button(this, "फ़ाइल चुनें और प्रिंट करें", true);
         button.setOnClickListener(view -> push(M1005Activity.class));
         card.addView(button);
         return card;

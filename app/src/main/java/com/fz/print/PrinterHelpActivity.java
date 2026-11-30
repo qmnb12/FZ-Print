@@ -88,7 +88,7 @@ public final class PrinterHelpActivity extends BaseActivity {
         warning.setTextColor(Ui.TEXT);
         warning.setPadding(0, dp(6), 0, dp(8));
         m1005.addView(warning);
-        Button direct = Ui.button(this, "M1005 सीधा USB खोलें", true);
+        Button direct = Ui.button(this, "फ़ाइल चुनें और प्रिंट करें", true);
         direct.setOnClickListener(view -> push(M1005Activity.class));
         m1005.addView(direct);
         m1005.addView(step("1", "OTG केबल जोड़ें, होम स्क्रीन से M1005 सीधा USB खोलें और "
