@@ -1,0 +1,130 @@
+package com.fz.print.core;
+
+import android.content.Context;
+import android.hardware.usb.UsbConstants;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbDeviceConnection;
+import android.hardware.usb.UsbEndpoint;
+import android.hardware.usb.UsbInterface;
+import android.hardware.usb.UsbManager;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+
+public final class M1005Usb {
+
+    public static final int VENDOR_ID = 0x03f0;
+    public static final int PRODUCT_ID = 0x3b17;
+
+    private static final int CHUNK = 16384;
+    private static final int TIMEOUT = 10000;
+    private static final int RECIP_INTERFACE = 0x01;
+
+    private M1005Usb() {
+    }
+
+    public static UsbManager manager(Context context) {
+        return (UsbManager) context.getSystemService(Context.USB_SERVICE);
+    }
+
+    public static UsbDevice find(Context context) {
+        UsbManager manager = manager(context);
+        if (manager == null) return null;
+        for (UsbDevice device : manager.getDeviceList().values()) {
+            if (isSupported(device)) return device;
+        }
+        return null;
+    }
+
+    public static boolean isSupported(UsbDevice device) {
+        return device != null
+                && device.getVendorId() == VENDOR_ID
+                && device.getProductId() == PRODUCT_ID;
+    }
+
+    public static String describe(UsbDevice device) {
+        if (device == null) return "कोई M1005 USB डिवाइस नहीं मिला।";
+        return "मिला: " + device.getDeviceName()
+                + " (" + Integer.toHexString(device.getVendorId())
+                + ":" + Integer.toHexString(device.getProductId()) + ")";
+    }
+
+    public static void send(Context context, File xqx, M1005Printer.Progress progress)
+            throws IOException {
+        UsbManager manager = manager(context);
+        if (manager == null) throw new IOException("USB सेवा उपलब्ध नहीं है।");
+        UsbDevice device = find(context);
+        if (device == null) throw new IOException("HP LaserJet M1005 USB से जुड़ा नहीं मिला।");
+        if (!manager.hasPermission(device)) {
+            throw new IOException("USB अनुमति नहीं मिली। डिवाइस को दोबारा जोड़कर अनुमति दें।");
+        }
+        UsbDeviceConnection connection = manager.openDevice(device);
+        if (connection == null) throw new IOException("USB डिवाइस खुला नहीं।");
+        try {
+            UsbInterface selected = null;
+            UsbEndpoint out = null;
+            for (int index = 0; index < device.getInterfaceCount(); index++) {
+                UsbInterface candidate = device.getInterface(index);
+                if (candidate.getInterfaceClass() != UsbConstants.USB_CLASS_PRINTER) continue;
+                for (int endpointIndex = 0;
+                     endpointIndex < candidate.getEndpointCount(); endpointIndex++) {
+                    UsbEndpoint endpoint = candidate.getEndpoint(endpointIndex);
+                    if (endpoint.getDirection() == UsbConstants.USB_DIR_OUT
+                            && endpoint.getType() == UsbConstants.USB_ENDPOINT_XFER_BULK) {
+                        selected = candidate;
+                        out = endpoint;
+                        break;
+                    }
+                }
+                if (selected != null) break;
+            }
+            if (selected == null || out == null) {
+                throw new IOException("M1005 का USB प्रिंटर इंटरफ़ेस नहीं मिला।");
+            }
+            if (!connection.claimInterface(selected, true)) {
+                throw new IOException("USB इंटरफ़ेस लेने में विफल।");
+            }
+            try {
+                write(connection, out, xqx, progress);
+                byte[] status = new byte[1];
+                connection.controlTransfer(
+                        UsbConstants.USB_DIR_IN | UsbConstants.USB_TYPE_CLASS | RECIP_INTERFACE,
+                        1, 0, selected.getId(), status, 1, 5000);
+            } finally {
+                connection.releaseInterface(selected);
+            }
+        } finally {
+            connection.close();
+        }
+    }
+
+    private static void write(UsbDeviceConnection connection, UsbEndpoint endpoint,
+                              File file, M1005Printer.Progress progress) throws IOException {
+        long total = Math.max(1L, file.length());
+        long sent = 0;
+        byte[] buffer = new byte[CHUNK];
+        FileInputStream input = new FileInputStream(file);
+        try {
+            int count;
+            while ((count = input.read(buffer)) > 0) {
+                int offset = 0;
+                while (offset < count) {
+                    int wrote = connection.bulkTransfer(
+                            endpoint, buffer, offset, count - offset, TIMEOUT);
+                    if (wrote <= 0) {
+                        throw new IOException("USB पर डेटा भेजना विफल रहा (" + sent + " bytes)।");
+                    }
+                    offset += wrote;
+                    sent += wrote;
+                }
+                if (progress != null) {
+                    int percent = (int) Math.min(99L, sent * 100L / total);
+                    progress.onProgress("XQX डेटा USB पर भेजा जा रहा है", percent);
+                }
+            }
+        } finally {
+            input.close();
+        }
+    }
+}

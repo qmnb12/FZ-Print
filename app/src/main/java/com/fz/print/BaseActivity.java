@@ -1,0 +1,218 @@
+package com.fz.print;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Color;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.app.PendingIntent;
+import android.view.View;
+import android.view.Window;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.fz.print.core.M1005Printer;
+import com.fz.print.core.M1005Usb;
+import com.fz.print.core.PageSpec;
+
+import java.io.File;
+
+public abstract class BaseActivity extends Activity {
+
+    private static final String USB_PERMISSION = "com.fz.print.USB_PERMISSION";
+
+    private ProgressDialog progress;
+    private BroadcastReceiver usbPermissionReceiver;
+    private Runnable usbPermissionCallback;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        Window window = getWindow();
+        window.setStatusBarColor(Ui.PRIMARY_DARK);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            window.setNavigationBarColor(Color.WHITE);
+            window.getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        } else {
+            window.setNavigationBarColor(Ui.PRIMARY_DARK);
+        }
+    }
+
+    protected void buildScreen(String title, String subtitle, boolean back, LinearLayout body) {
+        LinearLayout root = Ui.vertical(this);
+        root.setBackgroundColor(Ui.BG);
+
+        LinearLayout header = Ui.vertical(this);
+        header.setBackgroundColor(Ui.PRIMARY);
+        header.setPadding(dp(20), dp(16), dp(20), dp(16));
+
+        LinearLayout top = Ui.row(this);
+        if (back) {
+            TextView arrow = Ui.text(this, "←", 25f, Color.WHITE, false);
+            arrow.setPadding(dp(2), 0, dp(16), 0);
+            arrow.setOnClickListener(view -> finish());
+            top.addView(arrow);
+        }
+        TextView heading = Ui.text(this, title, 23f, Color.WHITE, true);
+        top.addView(heading, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(top);
+
+        if (subtitle != null) {
+            TextView sub = Ui.text(this, subtitle, 13f, 0xDDFFFFFF, false);
+            sub.setPadding(0, dp(3), 0, 0);
+            header.addView(sub);
+        }
+
+        root.addView(header, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        body.setPadding(dp(14), dp(14), dp(14), dp(24));
+        scroll.addView(body, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        setContentView(root);
+    }
+
+    protected void push(Class<?> target) {
+        startActivity(new Intent(this, target));
+    }
+
+    protected int dp(float value) {
+        return Ui.dp(this, value);
+    }
+
+    protected void alert(String title, String message) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("ठीक है", null)
+                .show();
+    }
+
+    protected void showProgress(String message) {
+        hideProgress();
+        progress = ProgressDialog.show(this, null, message, true, false);
+    }
+
+    protected void hideProgress() {
+        if (progress != null) {
+            try {
+                progress.dismiss();
+            } catch (Exception ignored) {
+            }
+            progress = null;
+        }
+    }
+
+    protected void progressMessage(String message) {
+        if (progress != null) progress.setMessage(message);
+    }
+
+    protected String message(Throwable error) {
+        String text = error == null ? null : error.getMessage();
+        return text == null || text.trim().isEmpty() ? "अज्ञात त्रुटि हुई।" : text;
+    }
+
+    protected boolean hasUsbPermission(UsbDevice device) {
+        UsbManager manager = M1005Usb.manager(this);
+        return device != null && manager != null && manager.hasPermission(device);
+    }
+
+    protected void requestUsbPermission(UsbDevice device, Runnable granted) {
+        if (device == null) {
+            alert("USB प्रिंटर", "पहले HP LaserJet M1005 को USB OTG से जोड़ें।");
+            return;
+        }
+        if (granted == null) return;
+        if (hasUsbPermission(device)) {
+            granted.run();
+            return;
+        }
+        unregisterUsbPermission();
+        usbPermissionCallback = granted;
+        usbPermissionReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                UsbDevice received = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+                boolean allowed = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false);
+                unregisterUsbPermission();
+                if (allowed && received != null && received.equals(device)) {
+                    Runnable callback = usbPermissionCallback;
+                    usbPermissionCallback = null;
+                    if (callback != null) callback.run();
+                } else {
+                    alert("USB अनुमति", "M1005 को USB डेटा देने की अनुमति नहीं मिली।");
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(USB_PERMISSION);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(usbPermissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(usbPermissionReceiver, filter);
+        }
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            flags |= PendingIntent.FLAG_MUTABLE;
+        }
+        PendingIntent pending = PendingIntent.getBroadcast(
+                this, 0, new Intent(USB_PERMISSION), flags);
+        M1005Usb.manager(this).requestPermission(device, pending);
+    }
+
+    private void unregisterUsbPermission() {
+        if (usbPermissionReceiver != null) {
+            try {
+                unregisterReceiver(usbPermissionReceiver);
+            } catch (Exception ignored) {
+            }
+            usbPermissionReceiver = null;
+        }
+    }
+
+    protected void printOnM1005(File pdf, PageSpec page, int copies, boolean dither) {
+        requestUsbPermission(M1005Usb.find(this), () -> {
+            showProgress("M1005 पर प्रिंट जॉब तैयार हो रही है…");
+            new Thread(() -> {
+                try {
+                    M1005Printer.printPdf(this, pdf, page, copies, dither,
+                            (text, percent) -> runOnUiThread(
+                                    () -> progressMessage(text + " " + percent + "%")));
+                    runOnUiThread(() -> {
+                        hideProgress();
+                        alert("M1005", "प्रिंट जॉब USB पर भेजी गई।");
+                    });
+                } catch (Throwable error) {
+                    runOnUiThread(() -> {
+                        hideProgress();
+                        alert("प्रिंट नहीं हो सका", message(error));
+                    });
+                }
+            }).start();
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        hideProgress();
+        unregisterUsbPermission();
+        super.onDestroy();
+    }
+}
