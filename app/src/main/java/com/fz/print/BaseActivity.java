@@ -188,12 +188,12 @@ public abstract class BaseActivity extends Activity {
         }
     }
 
-    protected void printOnM1005(File pdf, PageSpec page, int copies, boolean dither) {
+    protected void printOnM1005(File pdf, PageSpec page, int copies, boolean dither, int darkness) {
         requestUsbPermission(M1005Usb.find(this), () -> {
             showProgress("M1005 पर प्रिंट जॉब तैयार हो रही है…");
             new Thread(() -> {
                 try {
-                    M1005Printer.printPdf(this, pdf, page, copies, dither,
+                    M1005Printer.printPdf(this, pdf, page, copies, dither, darkness,
                             (text, percent) -> runOnUiThread(
                                     () -> progressMessage(text + " " + percent + "%")));
                     runOnUiThread(() -> {

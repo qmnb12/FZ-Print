@@ -26,7 +26,7 @@ public final class PdfRaster {
     }
 
     public static void writePbm(File pdf, OutputStream output, PageSpec spec,
-                                boolean dither, M1005Printer.Progress progress)
+                                 boolean dither, int darkness, M1005Printer.Progress progress)
             throws IOException {
         int[] size = M1005Printer.pixels(spec);
         int width = size[0];
@@ -51,7 +51,7 @@ public final class PdfRaster {
                     Bitmap source = renderPage(page, sourceWidth, sourceHeight);
                     try {
                         writeHeader(output, width, height);
-                        writeRows(output, source, width, height, dither);
+                        writeRows(output, source, width, height, dither, darkness);
                     } finally {
                         source.recycle();
                     }
@@ -62,6 +62,58 @@ public final class PdfRaster {
                     int percent = 5 + (index + 1) * 85 / Math.max(1, pageCount);
                     progress.onProgress("PDF पेज " + (index + 1) + "/" + pageCount, percent);
                 }
+            }
+        } finally {
+            renderer.close();
+            descriptor.close();
+        }
+    }
+
+    public static int pageCount(File pdf) throws IOException {
+        ParcelFileDescriptor descriptor =
+                ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY);
+        PdfRenderer renderer;
+        try {
+            renderer = new PdfRenderer(descriptor);
+        } catch (IOException error) {
+            descriptor.close();
+            throw error;
+        }
+        try {
+            return renderer.getPageCount();
+        } finally {
+            renderer.close();
+            descriptor.close();
+        }
+    }
+
+    public static Bitmap renderPreview(File pdf, PageSpec spec, boolean dither, int darkness)
+            throws IOException {
+        ParcelFileDescriptor descriptor =
+                ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY);
+        PdfRenderer renderer;
+        try {
+            renderer = new PdfRenderer(descriptor);
+        } catch (IOException error) {
+            descriptor.close();
+            throw error;
+        }
+        try {
+            if (renderer.getPageCount() == 0) throw new IOException("PDF खाली है।");
+            int[] size = M1005Printer.pixels(spec);
+            float scale = Math.min(1f, 900f / size[0]);
+            int width = Math.max(1, Math.round(size[0] * scale));
+            int height = Math.max(1, Math.round(size[1] * scale));
+            PdfRenderer.Page page = renderer.openPage(0);
+            try {
+                Bitmap source = renderPage(page, width, height);
+                try {
+                    return toPreview(source, width, height, dither, darkness);
+                } finally {
+                    source.recycle();
+                }
+            } finally {
+                page.close();
             }
         } finally {
             renderer.close();
@@ -107,7 +159,8 @@ public final class PdfRaster {
     }
 
     private static void writeRows(OutputStream output, Bitmap source,
-                                  int width, int height, boolean dither) throws IOException {
+                                   int width, int height, boolean dither, int darkness)
+            throws IOException {
         int sourceWidth = source.getWidth();
         int sourceHeight = source.getHeight();
         int[] pixels = new int[sourceWidth * sourceHeight];
@@ -116,15 +169,9 @@ public final class PdfRaster {
         byte[] rows = new byte[stride * height];
         for (int y = 0; y < sourceHeight; y++) {
             int rowStart = y * sourceWidth;
-            int matrixY = y & 3;
             for (int x = 0; x < sourceWidth; x++) {
-                int color = pixels[rowStart + x];
-                int red = (color >>> 16) & 0xFF;
-                int green = (color >>> 8) & 0xFF;
-                int blue = color & 0xFF;
-                int luminance = (red * 299 + green * 587 + blue * 114) / 1000;
-                int threshold = dither ? BAYER4[matrixY * 4 + (x & 3)] * 16 + 8 : 170;
-                if (luminance >= threshold) continue;
+                if (adjustedLuminance(pixels[rowStart + x], darkness)
+                        >= threshold(x, y, dither)) continue;
                 int bitX = x * 2;
                 int bitY = y * 2;
                 setBit(rows, stride, bitX, bitY);
@@ -134,6 +181,41 @@ public final class PdfRaster {
             }
         }
         output.write(rows);
+    }
+
+    private static Bitmap toPreview(Bitmap source, int width, int height,
+                                     boolean dither, int darkness) {
+        int[] pixels = new int[width * height];
+        source.getPixels(pixels, 0, width, 0, 0, width, height);
+        int[] result = new int[pixels.length];
+        for (int y = 0; y < height; y++) {
+            int rowStart = y * width;
+            for (int x = 0; x < width; x++) {
+                result[rowStart + x] = adjustedLuminance(pixels[rowStart + x], darkness)
+                        < threshold(x, y, dither) ? Color.BLACK : Color.WHITE;
+            }
+        }
+        Bitmap output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        output.setPixels(result, 0, width, 0, 0, width, height);
+        return output;
+    }
+
+    private static int adjustedLuminance(int color, int darkness) {
+        int red = (color >>> 16) & 0xFF;
+        int green = (color >>> 8) & 0xFF;
+        int blue = color & 0xFF;
+        int luminance = (red * 299 + green * 587 + blue * 114) / 1000;
+        int adjusted = luminance - (clamp(darkness, 0, 100) - 50) * 2;
+        return clamp(adjusted, 0, 255);
+    }
+
+    private static int threshold(int x, int y, boolean dither) {
+        if (!dither) return 170;
+        return BAYER4[(y & 3) * 4 + (x & 3)] * 16 + 8;
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private static void setBit(byte[] rows, int stride, int x, int y) {

@@ -28,22 +28,6 @@
         </activity>
 
         <activity
-            android:name=".PhotoPrintActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".PdfPrintActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".TextPrintActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".PrinterHelpActivity"
-            android:exported="false" />
-
-        <activity
             android:name=".M1005Activity"
             android:exported="true">
             <intent-filter>

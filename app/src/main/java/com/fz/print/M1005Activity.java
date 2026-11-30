@@ -1,18 +1,24 @@
 package com.fz.print;
 
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.hardware.usb.UsbDevice;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
 import com.fz.print.core.M1005Printer;
+import com.fz.print.core.PdfRaster;
 import com.fz.print.core.M1005Usb;
 import com.fz.print.core.PageSpec;
 import com.fz.print.core.PhotoPdfBuilder;
@@ -32,6 +38,9 @@ public final class M1005Activity extends BaseActivity {
 
     private static final int REQUEST_FILE = 71;
     private static final String[] PAPER_KEYS = {"a4", "letter", "a5"};
+    private static final String[] DARKNESS_LABELS = {
+            "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"
+    };
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
@@ -39,6 +48,7 @@ public final class M1005Activity extends BaseActivity {
     private Spinner paperSpinner;
     private Spinner copiesSpinner;
     private Spinner modeSpinner;
+    private Spinner darknessSpinner;
     private Button permissionButton;
 
     @Override
@@ -46,28 +56,26 @@ public final class M1005Activity extends BaseActivity {
         super.onCreate(state);
 
         LinearLayout body = Ui.vertical(this);
-
-        LinearLayout quick = Ui.card(this);
-        quick.addView(Ui.title(this, "एक टाप में प्रिंट"));
-        TextView quickInfo = Ui.body(this,
-                "फ़ाइल चुनें या किसी ऐप से FZ Print में शेयर करें। ऐप खुद प्रिंट-योग्य "
-                        + "फ़ाइल बनाकर HP LaserJet M1005 के USB पर भेज देगा।");
-        quickInfo.setPadding(0, dp(6), 0, dp(12));
-        quick.addView(quickInfo);
-        Button pickPrint = Ui.button(this, "फ़ाइल चुनें और प्रिंट करें", true);
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.title(this, "M1005 - एक जगह सब कुछ"));
+        TextView info = Ui.body(this,
+                "फ़ोटो, PDF, Word/टेक्स्ट - सब एक ही जगह से चुनें या किसी ऐप से शेयर करें। "
+                        + "पहले प्रीव्यू दिखेगा, फिर प्रिंट होगा।");
+        info.setPadding(0, dp(6), 0, dp(12));
+        card.addView(info);
+        Button pickPrint = Ui.button(this, "फ़ाइल चुनें और प्रीव्यू करें", true);
         pickPrint.setOnClickListener(view -> pickFile());
-        quick.addView(pickPrint);
-        Ui.addWithMargin(body, quick, 12);
+        card.addView(pickPrint);
 
-        LinearLayout deviceCard = Ui.card(this);
-        deviceCard.addView(Ui.title(this, "USB स्थिति"));
-        TextView guide = Ui.body(this,
-                "OTG केबल से M1005 जोड़ें और प्रिंटर चालू रखें।");
+        card.addView(divider());
+
+        card.addView(Ui.title(this, "USB स्थिति"));
+        TextView guide = Ui.body(this, "OTG केबल से M1005 जोड़ें और प्रिंटर चालू रखें।");
         guide.setPadding(0, dp(6), 0, dp(8));
-        deviceCard.addView(guide);
+        card.addView(guide);
         status = Ui.body(this, "");
         status.setTextColor(Ui.PRIMARY);
-        deviceCard.addView(status);
+        card.addView(status);
         LinearLayout buttons = Ui.row(this);
         Button refresh = Ui.button(this, "जाँचें", false);
         permissionButton = Ui.button(this, "अनुमति दें", true);
@@ -82,25 +90,27 @@ public final class M1005Activity extends BaseActivity {
             UsbDevice device = M1005Usb.find(this);
             requestUsbPermission(device, this::refreshStatus);
         });
-        deviceCard.addView(buttons);
-        Ui.addWithMargin(body, deviceCard, 12);
+        card.addView(buttons);
 
-        LinearLayout options = Ui.card(this);
-        options.addView(Ui.title(this, "सेटिंग्स"));
+        card.addView(divider());
+
+        card.addView(Ui.title(this, "प्रिंट सेटिंग्स"));
         paperSpinner = Ui.spinner(this, new String[]{"A4", "Letter", "A5"}, 0);
         copiesSpinner = Ui.spinner(this, new String[]{"1 कॉपी", "2 कॉपियाँ", "3 कॉपियाँ"}, 0);
         modeSpinner = Ui.spinner(this, new String[]{"सामान्य", "फ़ोटो / ग्रेडिएंट"}, 0);
-        options.addView(Ui.settingRow(this, "पेपर", paperSpinner));
-        options.addView(Ui.settingRow(this, "कॉपियाँ", copiesSpinner));
-        options.addView(Ui.settingRow(this, "रेंडरिंग", modeSpinner));
+        darknessSpinner = Ui.spinner(this, DARKNESS_LABELS, 5);
+        card.addView(Ui.settingRow(this, "पेपर", paperSpinner));
+        card.addView(Ui.settingRow(this, "कॉपियाँ", copiesSpinner));
+        card.addView(Ui.settingRow(this, "रेंडरिंग", modeSpinner));
+        card.addView(Ui.settingRow(this, "कितना गहरा", darknessSpinner));
         TextView optionNote = Ui.body(this,
-                "डिफ़ॉल्ट A4, 1 कॉपी और सामान्य रेंडरिंग सही रहती है। फ़ोटो में ग्रेडिएंट चाहिए तो दूसरा विकल्प चुनें।");
+                "50% सामान्य है। ज़्यादा गहरा चाहिए तो ऊपर का प्रतिशत बढ़ाएँ; प्रीव्यू में असर दिखेगा।");
         optionNote.setPadding(0, dp(4), 0, dp(10));
-        options.addView(optionNote);
-        Button test = Ui.button(this, "टेस्ट पेज भेजें", false);
+        card.addView(optionNote);
+        Button test = Ui.button(this, "टेस्ट पेज प्रीव्यू", false);
         test.setOnClickListener(view -> printTest());
-        options.addView(test);
-        Ui.addWithMargin(body, options, 0);
+        card.addView(test);
+        Ui.addWithMargin(body, card, 0);
 
         buildScreen("M1005 सीधा USB", "फ़ाइल चुनें या शेयर करें, प्रिंट हो जाए", true, body);
         refreshStatus();
@@ -196,6 +206,7 @@ public final class M1005Activity extends BaseActivity {
         final PageSpec page = PageSpec.of(PAPER_KEYS[paperSpinner.getSelectedItemPosition()], false);
         final int copies = copiesSpinner.getSelectedItemPosition() + 1;
         final boolean dither = modeSpinner.getSelectedItemPosition() == 1;
+        final int darkness = darknessSpinner.getSelectedItemPosition() * 10;
         showProgress("टेक्स्ट तैयार हो रहा है…");
         executor.execute(() -> {
             try {
@@ -214,7 +225,7 @@ public final class M1005Activity extends BaseActivity {
                         "shared.txt", "text/plain", page, 36f);
                 runOnUiThread(() -> {
                     hideProgress();
-                    printOnM1005(pdf, page, copies, dither);
+                    showPreview(pdf, page, copies, dither, darkness);
                 });
             } catch (Throwable error) {
                 runOnUiThread(() -> {
@@ -229,6 +240,7 @@ public final class M1005Activity extends BaseActivity {
         final PageSpec page = PageSpec.of(PAPER_KEYS[paperSpinner.getSelectedItemPosition()], false);
         final int copies = copiesSpinner.getSelectedItemPosition() + 1;
         final boolean forcedDither = modeSpinner.getSelectedItemPosition() == 1;
+        final int darkness = darknessSpinner.getSelectedItemPosition() * 10;
         showProgress("फ़ाइल तैयार हो रही है…");
         executor.execute(() -> {
             try {
@@ -237,7 +249,7 @@ public final class M1005Activity extends BaseActivity {
                 final boolean dither = photo || forcedDither;
                 runOnUiThread(() -> {
                     hideProgress();
-                    printOnM1005(pdf, page, copies, dither);
+                    showPreview(pdf, page, copies, dither, darkness);
                 });
             } catch (TextPdfBuilder.UnsupportedException error) {
                 runOnUiThread(() -> {
@@ -293,6 +305,69 @@ public final class M1005Activity extends BaseActivity {
         return type;
     }
 
+    private View divider() {
+        View view = Ui.divider(this);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        params.topMargin = dp(12);
+        params.bottomMargin = dp(10);
+        view.setLayoutParams(params);
+        return view;
+    }
+
+    private void showPreview(File pdf, PageSpec page, int copies, boolean dither, int darkness) {
+        showProgress("प्रीव्यू तैयार हो रहा है…");
+        executor.execute(() -> {
+            Bitmap bitmap = null;
+            try {
+                bitmap = PdfRaster.renderPreview(pdf, page, dither, darkness);
+                int pageCount = PdfRaster.pageCount(pdf);
+                final Bitmap preview = bitmap;
+                final int pages = pageCount;
+                runOnUiThread(() -> {
+                    hideProgress();
+                    if (isFinishing() || isDestroyed()) {
+                        preview.recycle();
+                        return;
+                    }
+                    LinearLayout view = Ui.vertical(this);
+                    view.setBackgroundColor(Color.WHITE);
+                    view.setPadding(dp(10), dp(10), dp(10), dp(10));
+                    ImageView image = new ImageView(this);
+                    image.setAdjustViewBounds(true);
+                    image.setMaxHeight(dp(420));
+                    image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    image.setImageBitmap(preview);
+                    view.addView(image, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT));
+                    TextView caption = Ui.body(this, "पहला पेज / कुल " + pages
+                            + " पेज • " + PageSpec.label(page.key) + " • गहरा " + darkness + "%");
+                    caption.setPadding(0, dp(8), 0, 0);
+                    view.addView(caption);
+                    AlertDialog dialog = new AlertDialog.Builder(this)
+                            .setTitle("प्रिंट प्रीव्यू")
+                            .setView(view)
+                            .setPositiveButton("प्रिंट करें", (ignored, which) ->
+                                    printOnM1005(pdf, page, copies, dither, darkness))
+                            .setNegativeButton("रद्द करें", null)
+                            .create();
+                    dialog.setOnDismissListener(ignored -> {
+                        image.setImageBitmap(null);
+                        preview.recycle();
+                    });
+                    dialog.show();
+                });
+            } catch (Throwable error) {
+                if (bitmap != null) bitmap.recycle();
+                runOnUiThread(() -> {
+                    hideProgress();
+                    alert("प्रीव्यू नहीं बना", message(error));
+                });
+            }
+        });
+    }
+
     private void refreshStatus() {
         if (status == null) return;
         UsbDevice device = M1005Usb.find(this);
@@ -321,6 +396,7 @@ public final class M1005Activity extends BaseActivity {
         PageSpec page = PageSpec.of(key, false);
         int copies = copiesSpinner.getSelectedItemPosition() + 1;
         boolean dither = modeSpinner.getSelectedItemPosition() == 1;
+        int darkness = darknessSpinner.getSelectedItemPosition() * 10;
         showProgress("टेस्ट पेज बन रहा है…");
         executor.execute(() -> {
             try {
@@ -340,7 +416,7 @@ public final class M1005Activity extends BaseActivity {
                         "m1005-test.txt", "text/plain", page, 36f);
                 runOnUiThread(() -> {
                     hideProgress();
-                    printOnM1005(pdf, page, copies, dither);
+                    showPreview(pdf, page, copies, dither, darkness);
                 });
             } catch (Throwable error) {
                 runOnUiThread(() -> {
@@ -384,11 +460,13 @@ public final class M1005Activity extends BaseActivity {
 
     private boolean isText(String name, String type) {
         if (type != null && (type.startsWith("text/")
-                || "application/json".equalsIgnoreCase(type))) return true;
+                || "application/json".equalsIgnoreCase(type)
+                || type.toLowerCase(Locale.ROOT).contains("wordprocessingml.document"))) return true;
         String lower = name.toLowerCase(Locale.ROOT);
         return lower.endsWith(".txt") || lower.endsWith(".html") || lower.endsWith(".htm")
                 || lower.endsWith(".md") || lower.endsWith(".csv")
-                || lower.endsWith(".log") || lower.endsWith(".json");
+                || lower.endsWith(".log") || lower.endsWith(".json")
+                || lower.endsWith(".docx");
     }
 
     @Override

@@ -11,12 +11,15 @@ import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public final class TextPdfBuilder {
 
@@ -149,6 +152,7 @@ public final class TextPdfBuilder {
 
     private static String decode(byte[] data, String name, String mime) throws UnsupportedException {
         if (data.length == 0) return "";
+        if (isDocx(name, mime)) return decodeDocx(data);
         if (data.length >= 2 && (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xFE) {
             return new String(data, 2, data.length - 2, StandardCharsets.UTF_16LE);
         }
@@ -178,6 +182,45 @@ public final class TextPdfBuilder {
             return new String(data, StandardCharsets.UTF_8);
         }
         return new String(data, StandardCharsets.ISO_8859_1);
+    }
+
+    private static String decodeDocx(byte[] data) throws UnsupportedException {
+        ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data));
+        try {
+            ZipEntry entry;
+            byte[] buffer = new byte[16 * 1024];
+            while ((entry = zip.getNextEntry()) != null) {
+                if (!"word/document.xml".equals(entry.getName())) continue;
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                int count;
+                while ((count = zip.read(buffer)) > 0) output.write(buffer, 0, count);
+                String xml = new String(output.toByteArray(), StandardCharsets.UTF_8);
+                String text = xml.replace("</w:p>", "\n")
+                        .replace("</w:tr>", "\n")
+                        .replace("</w:tab>", "    ")
+                        .replace("</w:br>", "\n")
+                        .replaceAll("<[^>]+>", "");
+                text = Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY).toString().trim();
+                if (text.isEmpty()) {
+                    throw new UnsupportedException("DOCX में टेक्स्ट नहीं मिला।");
+                }
+                return text;
+            }
+        } catch (IOException error) {
+            throw new UnsupportedException("DOCX फ़ाइल पढ़ी नहीं जा सकी।");
+        } finally {
+            try {
+                zip.close();
+            } catch (IOException ignored) {
+            }
+        }
+        throw new UnsupportedException("DOCX में document.xml नहीं मिला।");
+    }
+
+    private static boolean isDocx(String name, String mime) {
+        if (mime != null && mime.toLowerCase().contains("wordprocessingml.document")) return true;
+        String lower = name == null ? "" : name.toLowerCase();
+        return lower.endsWith(".docx");
     }
 
     private static boolean isUtf8(String name, String mime) {

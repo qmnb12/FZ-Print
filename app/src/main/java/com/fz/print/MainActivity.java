@@ -1,123 +1,29 @@
 package com.fz.print;
 
-import android.content.Intent;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.fz.print.core.UsbSupport;
-
 public final class MainActivity extends BaseActivity {
-
-    private TextView usbStatus;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
 
         LinearLayout body = Ui.vertical(this);
-        body.addView(m1005Card());
-        Ui.gap(body, 12);
-        Ui.addWithMargin(body, printerCard(), 12);
-        Ui.addWithMargin(body, featureCard(
-                "फ़ोटो प्रिंट",
-                "गैलरी से एक या कई फ़ोटो चुनें। एक पेज पर 1, 2 या 4 फ़ोटो लगाएँ, पेपर और ओरिएंटेशन चुनें।",
-                "फ़ोटो चुनें", PhotoPrintActivity.class), 12);
-        Ui.addWithMargin(body, featureCard(
-                "PDF प्रिंट",
-                "PDF को बिना बदले सीधे प्रिंटर पर भेजें। सभी पेज और पेज साइज़ सपोर्ट हैं।",
-                "PDF चुनें", PdfPrintActivity.class), 12);
-        Ui.addWithMargin(body, featureCard(
-                "दस्तावेज़ और टेक्स्ट",
-                "TXT, CSV, HTML, JSON, XML, LOG जैसी टेक्स्ट फ़ाइलें सीधे प्रिंट करें। दूसरी फ़ाइलों के लिए शेयर विकल्प मिलेगा।",
-                "फ़ाइल चुनें", TextPrintActivity.class), 12);
-
-        LinearLayout note = Ui.card(this);
-        note.addView(Ui.title(this, "प्रिंट कैसे चलता है?"));
-        TextView text = Ui.body(this,
-                "M1005 के लिए ऊपर वाला बटन इस्तेमाल करें। दूसरे प्रिंटर Android प्रिंट डायलॉग से काम करते हैं।");
-        text.setPadding(0, dp(6), 0, 0);
-        note.addView(text);
-        Ui.addWithMargin(body, note, 0);
-
-        buildScreen("FZ Print", "M1005 सीधा USB प्रिंट - सबसे आसान तरीका", false, body);
-    }
-
-    private LinearLayout printerCard() {
         LinearLayout card = Ui.card(this);
-        card.addView(Ui.title(this, "प्रिंटर"));
-        TextView intro = Ui.body(this,
-                "यह ऐप Android की प्रिंट सेवा से प्रिंट करता है, इसलिए HP, Canon, Epson, "
-                        + "Brother और Mopria के समर्थित प्रिंटर काम करते हैं।");
-        intro.setPadding(0, dp(6), 0, dp(8));
-        card.addView(intro);
+        card.addView(Ui.title(this, "FZ Print - M1005"));
+        TextView info = Ui.body(this,
+                "फ़ोटो, PDF, Word और टेक्स्ट - सब एक ही जगह। फ़ाइल चुनें या किसी ऐप से शेयर करें; "
+                        + "प्रीव्यू देखकर गहरा अंधेरा चुनें और HP LaserJet M1005 पर सीधे प्रिंट करें।");
+        info.setPadding(0, dp(6), 0, dp(12));
+        card.addView(info);
+        Button open = Ui.button(this, "फ़ाइल चुनें और प्रीव्यू करें", true);
+        open.setOnClickListener(view -> push(M1005Activity.class));
+        card.addView(open);
+        Ui.addWithMargin(body, card, 0);
 
-        usbStatus = Ui.body(this, "");
-        usbStatus.setTextColor(Ui.PRIMARY);
-        usbStatus.setPadding(0, 0, 0, dp(10));
-        card.addView(usbStatus);
-
-        LinearLayout buttons = Ui.row(this);
-        Button setup = Ui.button(this, "प्रिंटर सेटअप", true);
-        LinearLayout.LayoutParams setupParams = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        setupParams.rightMargin = dp(8);
-        buttons.addView(setup, setupParams);
-        Button settings = Ui.button(this, "प्रिंट सेटिंग्स", false);
-        buttons.addView(settings, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        setup.setOnClickListener(view -> push(PrinterHelpActivity.class));
-        settings.setOnClickListener(view -> openPrintSettings());
-        card.addView(buttons);
-        return card;
-    }
-
-    private LinearLayout m1005Card() {
-        LinearLayout card = Ui.card(this);
-        card.addView(Ui.title(this, "HP M1005 - सबसे आसान"));
-        TextView body = Ui.body(this,
-                "फ़ोटो, PDF या टेक्स्ट फ़ाइल चुनें या किसी ऐप से FZ Print में शेयर करें; "
-                        + "ऐप खुद उसे M1005 के USB पर प्रिंट कर देगा। HP printer plugin की ज़रूरत नहीं।");
-        body.setPadding(0, dp(6), 0, dp(12));
-        card.addView(body);
-        Button button = Ui.button(this, "फ़ाइल चुनें और प्रिंट करें", true);
-        button.setOnClickListener(view -> push(M1005Activity.class));
-        card.addView(button);
-        return card;
-    }
-
-    private LinearLayout featureCard(String title, String description,
-                                     String action, Class<?> target) {
-        LinearLayout card = Ui.card(this);
-        card.addView(Ui.title(this, title));
-        TextView body = Ui.body(this, description);
-        body.setPadding(0, dp(6), 0, dp(12));
-        card.addView(body);
-        Button button = Ui.button(this, action, false);
-        button.setOnClickListener(view -> push(target));
-        card.addView(button);
-        return card;
-    }
-
-    private void openPrintSettings() {
-        try {
-            startActivity(new Intent(Settings.ACTION_PRINT_SETTINGS));
-        } catch (Exception error) {
-            alert("प्रिंट सेटिंग्स", "इस डिवाइस पर प्रिंट सेटिंग्स नहीं खुल सकीं।");
-        }
-    }
-
-    private void refreshUsb() {
-        if (usbStatus == null) return;
-        UsbSupport.Scan scan = UsbSupport.scan(this);
-        usbStatus.setText(UsbSupport.summary(scan));
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        refreshUsb();
+        buildScreen("FZ Print", "एक कॉलम - फ़ोटो, PDF, Word, टेक्स्ट", false, body);
     }
 }

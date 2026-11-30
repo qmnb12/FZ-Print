@@ -73,7 +73,7 @@ public final class M1005Printer {
     }
 
     public static void printPdf(Context context, File pdf, PageSpec spec, int copies,
-                                boolean dither, Progress progress) throws Exception {
+                                 boolean dither, int darkness, Progress progress) throws Exception {
         File dir = new File(context.getCacheDir(), "m1005");
         if (!dir.exists() && !dir.mkdirs()) {
             throw new IOException("प्रिंट फ़ाइलों के लिए फ़ोल्डर नहीं बन सका।");
@@ -85,7 +85,7 @@ public final class M1005Printer {
             OutputStream output = new BufferedOutputStream(new FileOutputStream(pbm));
             try {
                 if (progress != null) progress.onProgress("PDF को रास्टर में बदला जा रहा है", 5);
-                PdfRaster.writePbm(pdf, output, spec, dither, progress);
+                PdfRaster.writePbm(pdf, output, spec, dither, darkness, progress);
             } finally {
                 output.close();
             }
