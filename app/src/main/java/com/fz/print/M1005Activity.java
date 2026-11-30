@@ -1,5 +1,6 @@
 package com.fz.print;
 
+import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.hardware.usb.UsbDevice;
@@ -20,7 +21,9 @@ import com.fz.print.core.TextPdfBuilder;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,8 +50,8 @@ public final class M1005Activity extends BaseActivity {
         LinearLayout quick = Ui.card(this);
         quick.addView(Ui.title(this, "एक टाप में प्रिंट"));
         TextView quickInfo = Ui.body(this,
-                "फ़ोटो, PDF या टेक्स्ट फ़ाइल चुनें। ऐप खुद प्रिंट-योग्य फ़ाइल बनाकर "
-                        + "HP LaserJet M1005 के USB पर भेज देगा।");
+                "फ़ाइल चुनें या किसी ऐप से FZ Print में शेयर करें। ऐप खुद प्रिंट-योग्य "
+                        + "फ़ाइल बनाकर HP LaserJet M1005 के USB पर भेज देगा।");
         quickInfo.setPadding(0, dp(6), 0, dp(12));
         quick.addView(quickInfo);
         Button pickPrint = Ui.button(this, "फ़ाइल चुनें और प्रिंट करें", true);
@@ -99,8 +102,9 @@ public final class M1005Activity extends BaseActivity {
         options.addView(test);
         Ui.addWithMargin(body, options, 0);
 
-        buildScreen("M1005 सीधा USB", "फ़ाइल चुनें, अनुमति दें, प्रिंट हो जाए", true, body);
+        buildScreen("M1005 सीधा USB", "फ़ाइल चुनें या शेयर करें, प्रिंट हो जाए", true, body);
         refreshStatus();
+        if (state == null) handleShared(getIntent());
     }
 
     private void pickFile() {
@@ -131,37 +135,86 @@ public final class M1005Activity extends BaseActivity {
     }
 
     private void printPicked(Uri uri, String name, String type) {
-        String key = PAPER_KEYS[paperSpinner.getSelectedItemPosition()];
-        PageSpec page = PageSpec.of(key, false);
-        int copies = copiesSpinner.getSelectedItemPosition() + 1;
-        boolean forcedDither = modeSpinner.getSelectedItemPosition() == 1;
-        boolean photo = isImage(name, type);
-        boolean dither = photo || forcedDither;
-        showProgress("फ़ाइल तैयार हो रही है…");
+        printDocuments(Collections.singletonList(uri), name, type);
+    }
+
+    private void handleShared(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        if (M1005Usb.find(this) == null) {
+            alert("प्रिंटर नहीं मिला", "शेयर से प्रिंट करने के लिए HP LaserJet M1005 को USB OTG से जोड़ें।");
+            return;
+        }
+        List<Uri> uris = sharedUris(intent);
+        for (Uri uri : uris) grantRead(uri);
+        String type = intent.getType();
+        if (uris.isEmpty()) {
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (text == null || text.trim().isEmpty()) {
+                alert("फ़ाइल नहीं मिली", "शेयर की गई फ़ाइल या टेक्स्ट उपलब्ध नहीं है।");
+                return;
+            }
+            printSharedText(text, intent.getStringExtra(Intent.EXTRA_SUBJECT));
+            return;
+        }
+        String name = uris.size() == 1 ? displayName(uris.get(0)) : "shared";
+        printDocuments(uris, name, type == null ? "" : type);
+    }
+
+    private List<Uri> sharedUris(Intent intent) {
+        ArrayList<Uri> uris = new ArrayList<>();
+        ClipData clip = intent.getClipData();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                Uri uri = clip.getItemAt(i).getUri();
+                if (uri != null) uris.add(uri);
+            }
+        }
+        if (uris.isEmpty()) {
+            Object extra = intent.getExtras() == null ? null : intent.getExtras().get(Intent.EXTRA_STREAM);
+            if (extra instanceof Uri) {
+                uris.add((Uri) extra);
+            } else if (extra instanceof Iterable) {
+                for (Object item : (Iterable<?>) extra) {
+                    if (item instanceof Uri) uris.add((Uri) item);
+                }
+            }
+        }
+        return uris;
+    }
+
+    private void grantRead(Uri uri) {
+        try {
+            getContentResolver().takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void printSharedText(String text, String subject) {
+        final PageSpec page = PageSpec.of(PAPER_KEYS[paperSpinner.getSelectedItemPosition()], false);
+        final int copies = copiesSpinner.getSelectedItemPosition() + 1;
+        final boolean dither = modeSpinner.getSelectedItemPosition() == 1;
+        showProgress("टेक्स्ट तैयार हो रहा है…");
         executor.execute(() -> {
             try {
-                File pdf;
-                if (isPdf(name, type)) {
-                    pdf = M1005Printer.copyToCache(this, uri);
-                } else if (photo) {
-                    PhotoPdfBuilder.Options options = new PhotoPdfBuilder.Options();
-                    options.page = page;
-                    options.columns = 1;
-                    options.rows = 1;
-                    options.marginPt = 18f;
-                    options.fill = false;
-                    pdf = PhotoPdfBuilder.build(this, Collections.singletonList(uri), options);
-                } else {
-                    pdf = TextPdfBuilder.build(this, uri, name, type, page, 36f);
+                String content = subject == null || subject.trim().isEmpty()
+                        ? text : subject + "\n\n" + text;
+                File file = new File(getCacheDir(),
+                        "m1005-shared-" + System.currentTimeMillis() + ".txt");
+                FileOutputStream stream = new FileOutputStream(file);
+                try {
+                    stream.write(content.getBytes(StandardCharsets.UTF_8));
+                    stream.flush();
+                } finally {
+                    stream.close();
                 }
+                File pdf = TextPdfBuilder.build(this, Uri.fromFile(file),
+                        "shared.txt", "text/plain", page, 36f);
                 runOnUiThread(() -> {
                     hideProgress();
                     printOnM1005(pdf, page, copies, dither);
-                });
-            } catch (TextPdfBuilder.UnsupportedException error) {
-                runOnUiThread(() -> {
-                    hideProgress();
-                    alert("फ़ाइल सपोर्ट नहीं", "कृपया PDF, फ़ोटो या टेक्स्ट फ़ाइल चुनें।");
                 });
             } catch (Throwable error) {
                 runOnUiThread(() -> {
@@ -170,6 +223,74 @@ public final class M1005Activity extends BaseActivity {
                 });
             }
         });
+    }
+
+    private void printDocuments(List<Uri> uris, String name, String typeHint) {
+        final PageSpec page = PageSpec.of(PAPER_KEYS[paperSpinner.getSelectedItemPosition()], false);
+        final int copies = copiesSpinner.getSelectedItemPosition() + 1;
+        final boolean forcedDither = modeSpinner.getSelectedItemPosition() == 1;
+        showProgress("फ़ाइल तैयार हो रही है…");
+        executor.execute(() -> {
+            try {
+                boolean photo = allImages(uris, typeHint);
+                File pdf = buildPdf(uris, name, typeHint, page, photo);
+                final boolean dither = photo || forcedDither;
+                runOnUiThread(() -> {
+                    hideProgress();
+                    printOnM1005(pdf, page, copies, dither);
+                });
+            } catch (TextPdfBuilder.UnsupportedException error) {
+                runOnUiThread(() -> {
+                    hideProgress();
+                    alert("फ़ाइल सपोर्ट नहीं", "कृपया PDF, फ़ोटो या टेक्स्ट फ़ाइल शेयर करें।");
+                });
+            } catch (Throwable error) {
+                runOnUiThread(() -> {
+                    hideProgress();
+                    alert("प्रिंट नहीं हो सका", message(error));
+                });
+            }
+        });
+    }
+
+    private File buildPdf(List<Uri> uris, String name, String typeHint, PageSpec page,
+                          boolean photo) throws Exception {
+        if (uris.isEmpty()) {
+            throw new TextPdfBuilder.UnsupportedException("कोई फ़ाइल उपलब्ध नहीं है।");
+        }
+        String type = effectiveType(uris.get(0), typeHint);
+        if (uris.size() == 1 && isPdf(name, type)) {
+            return M1005Printer.copyToCache(this, uris.get(0));
+        }
+        if (photo) {
+            PhotoPdfBuilder.Options options = new PhotoPdfBuilder.Options();
+            options.page = page;
+            options.columns = 1;
+            options.rows = 1;
+            options.marginPt = 18f;
+            options.fill = false;
+            return PhotoPdfBuilder.build(this, uris, options);
+        }
+        if (uris.size() == 1 && isText(name, type)) {
+            return TextPdfBuilder.build(this, uris.get(0), name, type, page, 36f);
+        }
+        throw new TextPdfBuilder.UnsupportedException("कृपया PDF, फ़ोटो या टेक्स्ट फ़ाइल शेयर करें।");
+    }
+
+    private boolean allImages(List<Uri> uris, String typeHint) {
+        if (uris.isEmpty()) return false;
+        for (Uri uri : uris) {
+            if (!isImage(displayName(uri), effectiveType(uri, typeHint))) return false;
+        }
+        return true;
+    }
+
+    private String effectiveType(Uri uri, String hint) {
+        String type = mime(uri);
+        if (type == null || type.isEmpty() || "*/*".equals(type)) {
+            return hint == null ? "" : hint;
+        }
+        return type;
     }
 
     private void refreshStatus() {
@@ -259,6 +380,15 @@ public final class M1005Activity extends BaseActivity {
         String lower = name.toLowerCase(Locale.ROOT);
         return lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png")
                 || lower.endsWith(".webp") || lower.endsWith(".bmp") || lower.endsWith(".gif");
+    }
+
+    private boolean isText(String name, String type) {
+        if (type != null && (type.startsWith("text/")
+                || "application/json".equalsIgnoreCase(type))) return true;
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".txt") || lower.endsWith(".html") || lower.endsWith(".htm")
+                || lower.endsWith(".md") || lower.endsWith(".csv")
+                || lower.endsWith(".log") || lower.endsWith(".json");
     }
 
     @Override

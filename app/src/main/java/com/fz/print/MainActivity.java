@@ -78,8 +78,8 @@ public final class MainActivity extends BaseActivity {
         LinearLayout card = Ui.card(this);
         card.addView(Ui.title(this, "HP M1005 - सबसे आसान"));
         TextView body = Ui.body(this,
-                "फ़ोटो, PDF या टेक्स्ट फ़ाइल चुनें; ऐप खुद उसे M1005 के USB पर प्रिंट कर देगा। "
-                        + "HP printer plugin की ज़रूरत नहीं।");
+                "फ़ोटो, PDF या टेक्स्ट फ़ाइल चुनें या किसी ऐप से FZ Print में शेयर करें; "
+                        + "ऐप खुद उसे M1005 के USB पर प्रिंट कर देगा। HP printer plugin की ज़रूरत नहीं।");
         body.setPadding(0, dp(6), 0, dp(12));
         card.addView(body);
         Button button = Ui.button(this, "फ़ाइल चुनें और प्रिंट करें", true);
