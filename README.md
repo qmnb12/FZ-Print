@@ -46,6 +46,7 @@ USB प्रिंटर से फ़ोटो, PDF और टेक्स्�
 - encoder: vendored `foo2xqx` + JBIG-KIT, arm64 Android executable `app/src/main/jniLibs/arm64-v8a/libxqx.so` के रूप में पैक।
 - पेपर: A4, Letter, A5। 4x6 M1005 पर सपोर्टेड नहीं है।
 - लाइसेंस: `foo2xqx` GPL-2.0-or-later है। इस मोड को शामिल ऐप को GPL-2.0-or-later के तहत वितरित करें; `LICENSE-GPL-2.0.txt` और `app/src/main/cpp/xqx/COPYING` देखें।
+- हर GitHub बिल्ड में `versionCode`/`versionName` `GITHUB_RUN_NUMBER` से बढ़ते हैं; COTG/local बिल्ड के लिए कोड में fallback version रखा गया है।
 
 बाहर से काम कराने के विकल्प अभी भी हैं: PrintHand, Print Bridge: USB Printer, NokoPrint, या CUPS/Raspberry Pi पर `foo2xqx`/HPLIP + IPP।
 

@@ -4,6 +4,10 @@ plugins {
     id("com.android.application")
 }
 
+val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+val appVersionCode = ciRunNumber ?: 5
+val appVersionName = "1.0.$appVersionCode"
+
 android {
     namespace = "com.fz.print"
     compileSdk = 36
@@ -12,8 +16,8 @@ android {
         applicationId = "com.fz.print"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     compileOptions {
