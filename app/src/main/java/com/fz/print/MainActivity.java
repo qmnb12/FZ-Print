@@ -58,5 +58,6 @@ public final class MainActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         refreshConnection();
+        maybeAutoRequestUsbPermission(this::refreshConnection);
     }
 }

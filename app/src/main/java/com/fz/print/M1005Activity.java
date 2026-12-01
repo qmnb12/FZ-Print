@@ -52,7 +52,7 @@ public final class M1005Activity extends BaseActivity {
     private Spinner modeSpinner;
     private Spinner darknessSpinner;
     private Button permissionButton;
-    private Button alwaysButton;
+    private Button autoConnectButton;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -118,16 +118,17 @@ public final class M1005Activity extends BaseActivity {
                 "50% सामान्य है। ज़्यादा गहरा चाहिए तो ऊपर का प्रतिशत बढ़ाएँ; प्रीव्यू में असर दिखेगा।");
         optionNote.setPadding(0, dp(4), 0, dp(6));
         card.addView(optionNote);
-        alwaysButton = Ui.button(this, alwaysAllow() ? "हमेशा अनुमति: चालू" : "हमेशा अनुमति: बंद", false);
-        alwaysButton.setOnClickListener(view -> {
-            setAlwaysAllow(!alwaysAllow());
-            refreshAlwaysButton();
+        autoConnectButton = Ui.button(this,
+                autoConnectOnAttach() ? "केबल लगाते ही कनेक्ट: चालू" : "केबल लगाते ही कनेक्ट: बंद", false);
+        autoConnectButton.setOnClickListener(view -> {
+            setAutoConnectOnAttach(!autoConnectOnAttach());
+            refreshAutoConnectButton();
         });
-        Ui.addWithMargin(card, alwaysButton, 6);
-        TextView alwaysNote = Ui.body(this,
-                "यह ऐप का दोबारा पूछना बंद करता है; Android सिस्टम का USB अनुमति डायलॉग अलग है।");
-        alwaysNote.setPadding(0, dp(2), 0, dp(10));
-        card.addView(alwaysNote);
+        Ui.addWithMargin(card, autoConnectButton, 6);
+        TextView autoNote = Ui.body(this,
+                "चालू रखें तो केबल लगाते ही ऐप खुलकर M1005 को अपने आप ढूंढेगा।");
+        autoNote.setPadding(0, dp(2), 0, dp(10));
+        card.addView(autoNote);
         Button test = Ui.button(this, "टेस्ट पेज प्रीव्यू", false);
         test.setOnClickListener(view -> printTest());
         card.addView(test);
@@ -390,14 +391,16 @@ public final class M1005Activity extends BaseActivity {
         });
     }
 
-    private void refreshAlwaysButton() {
-        if (alwaysButton == null) return;
-        alwaysButton.setText(alwaysAllow() ? "हमेशा अनुमति: चालू" : "हमेशा अनुमति: बंद");
+    private void refreshAutoConnectButton() {
+        if (autoConnectButton == null) return;
+        autoConnectButton.setText(autoConnectOnAttach()
+                ? "केबल लगाते ही कनेक्ट: चालू"
+                : "केबल लगाते ही कनेक्ट: बंद");
     }
 
     private void refreshStatus() {
         if (status == null) return;
-        refreshAlwaysButton();
+        refreshAutoConnectButton();
         applyConnectionBadge(statusDot, statusLabel, permissionButton);
         UsbDevice device = M1005Usb.find(this);
         StringBuilder text = new StringBuilder(M1005Usb.describe(device));
@@ -494,9 +497,18 @@ public final class M1005Activity extends BaseActivity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        refreshStatus();
+        maybeAutoRequestUsbPermission(this::refreshStatus);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         refreshStatus();
+        maybeAutoRequestUsbPermission(this::refreshStatus);
     }
 
     @Override

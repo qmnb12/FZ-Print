@@ -33,12 +33,16 @@ public abstract class BaseActivity extends Activity {
 
     private static final String USB_PERMISSION = "com.fz.print.USB_PERMISSION";
     private static final String PREFS_NAME = "fz_print_prefs";
+    private static final String KEY_AUTO_CONNECT = "auto_connect_on_attach";
     private static final String KEY_ALWAYS_ALLOW = "always_allow";
     private static boolean connectPromptShown;
+    private static boolean autoPermissionDenied;
 
     private ProgressDialog progress;
     private BroadcastReceiver usbPermissionReceiver;
     private Runnable usbPermissionCallback;
+    private Runnable usbPermissionDeniedCallback;
+    private boolean usbPermissionRequestActive;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -112,20 +116,31 @@ public abstract class BaseActivity extends Activity {
                 .show();
     }
 
-    protected boolean alwaysAllow() {
+    public static void resetAutoPermissionState() {
+        autoPermissionDenied = false;
+    }
+
+    protected boolean autoConnectOnAttach() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (prefs.contains(KEY_AUTO_CONNECT)) {
+            return prefs.getBoolean(KEY_AUTO_CONNECT, false);
+        }
         return prefs.getBoolean(KEY_ALWAYS_ALLOW, false);
     }
 
-    protected void setAlwaysAllow(boolean value) {
+    protected void setAutoConnectOnAttach(boolean value) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        prefs.edit().putBoolean(KEY_ALWAYS_ALLOW, value).apply();
+        prefs.edit()
+                .putBoolean(KEY_AUTO_CONNECT, value)
+                .remove(KEY_ALWAYS_ALLOW)
+                .apply();
+        if (value) resetAutoPermissionState();
     }
 
-    private CheckBox alwaysAllowCheckbox() {
+    private CheckBox autoConnectCheckbox() {
         CheckBox checkBox = new CheckBox(this);
-        checkBox.setText("हमेशा अनुमति दें, दोबारा न पूछें");
-        checkBox.setChecked(alwaysAllow());
+        checkBox.setText("केबल लगाते ही अपने आप कनेक्ट करें");
+        checkBox.setChecked(autoConnectOnAttach());
         int side = dp(16);
         checkBox.setPadding(side, dp(4), side, dp(6));
         return checkBox;
@@ -151,15 +166,15 @@ public abstract class BaseActivity extends Activity {
 
     protected void showConnectDialog(Runnable onConnected) {
         UsbDevice device = M1005Usb.find(this);
-        CheckBox always = alwaysAllowCheckbox();
+        CheckBox auto = autoConnectCheckbox();
         if (device == null) {
             new AlertDialog.Builder(this)
                     .setTitle("प्रिंटर कनेक्ट करें")
                     .setMessage("HP LaserJet M1005 को OTG केबल से जोड़ें और प्रिंटर चालू करें। "
                             + "फिर ‘दुबारा जाँचें’ दबाएँ।")
-                    .setView(always)
+                    .setView(auto)
                     .setPositiveButton("दुबारा जाँचें", (dialog, which) -> {
-                        setAlwaysAllow(always.isChecked());
+                        setAutoConnectOnAttach(auto.isChecked());
                         if (onConnected != null) onConnected.run();
                     })
                     .setNegativeButton("बाद में", null)
@@ -174,9 +189,9 @@ public abstract class BaseActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("प्रिंटर कनेक्ट करें")
                 .setMessage("M1005 मिल गया है। USB अनुमति दें ताकि प्रिंट जॉब भेजी जा सके।")
-                .setView(always)
+                .setView(auto)
                 .setPositiveButton("अनुमति दें", (dialog, which) -> {
-                    setAlwaysAllow(always.isChecked());
+                    setAutoConnectOnAttach(auto.isChecked());
                     requestUsbPermission(device, () -> {
                         alert("प्रिंटर कनेक्ट है", "अब प्रिंट कर सकते हैं।");
                         if (onConnected != null) onConnected.run();
@@ -187,11 +202,21 @@ public abstract class BaseActivity extends Activity {
     }
 
     protected void maybeShowConnectPrompt() {
-        if (connectPromptShown || alwaysAllow()) return;
+        if (connectPromptShown || autoConnectOnAttach()) return;
         UsbDevice device = M1005Usb.find(this);
         if (device != null && hasUsbPermission(device)) return;
         connectPromptShown = true;
         showConnectDialog(null);
+    }
+
+    protected void maybeAutoRequestUsbPermission(Runnable callback) {
+        if (!autoConnectOnAttach() || autoPermissionDenied) return;
+        UsbDevice device = M1005Usb.find(this);
+        if (device == null || hasUsbPermission(device)) return;
+        requestUsbPermission(device, callback, () -> {
+            autoPermissionDenied = true;
+            if (callback != null) callback.run();
+        });
     }
 
     protected void showProgress(String message) {
@@ -224,6 +249,10 @@ public abstract class BaseActivity extends Activity {
     }
 
     protected void requestUsbPermission(UsbDevice device, Runnable granted) {
+        requestUsbPermission(device, granted, null);
+    }
+
+    protected void requestUsbPermission(UsbDevice device, Runnable granted, Runnable denied) {
         if (device == null) {
             alert("USB प्रिंटर", "पहले HP LaserJet M1005 को USB OTG से जोड़ें।");
             return;
@@ -233,18 +262,29 @@ public abstract class BaseActivity extends Activity {
             granted.run();
             return;
         }
+        if (usbPermissionRequestActive) {
+            usbPermissionCallback = granted;
+            usbPermissionDeniedCallback = denied;
+            return;
+        }
         unregisterUsbPermission();
         usbPermissionCallback = granted;
+        usbPermissionDeniedCallback = denied;
         usbPermissionReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
                 UsbDevice received = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 boolean allowed = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false);
+                usbPermissionRequestActive = false;
+                Runnable callback = usbPermissionCallback;
+                Runnable rejected = usbPermissionDeniedCallback;
+                usbPermissionCallback = null;
+                usbPermissionDeniedCallback = null;
                 unregisterUsbPermission();
                 if (allowed && received != null && received.equals(device)) {
-                    Runnable callback = usbPermissionCallback;
-                    usbPermissionCallback = null;
                     if (callback != null) callback.run();
+                } else if (rejected != null) {
+                    rejected.run();
                 } else {
                     alert("USB अनुमति", "M1005 को USB डेटा देने की अनुमति नहीं मिली।");
                 }
@@ -263,7 +303,14 @@ public abstract class BaseActivity extends Activity {
         Intent permissionIntent = new Intent(USB_PERMISSION);
         permissionIntent.setPackage(getPackageName());
         PendingIntent pending = PendingIntent.getBroadcast(this, 0, permissionIntent, flags);
-        M1005Usb.manager(this).requestPermission(device, pending);
+        UsbManager manager = M1005Usb.manager(this);
+        if (manager == null) {
+            usbPermissionRequestActive = false;
+            alert("USB प्रिंटर", "USB सेवा उपलब्ध नहीं है।");
+            return;
+        }
+        usbPermissionRequestActive = true;
+        manager.requestPermission(device, pending);
     }
 
     private void unregisterUsbPermission() {

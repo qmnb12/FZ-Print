@@ -5,6 +5,8 @@
         android:name="android.hardware.usb.host"
         android:required="false" />
 
+    <uses-permission android:name="android.permission.USB_PERMISSION" />
+
     <queries>
         <package android:name="com.fz.office" />
         <package android:name="com.hp.android.printservice" />
@@ -41,6 +43,17 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".UsbAttachReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/device_filter" />
+        </receiver>
     </application>
 
 </manifest>
