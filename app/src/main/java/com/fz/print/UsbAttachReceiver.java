@@ -28,7 +28,7 @@ public final class UsbAttachReceiver extends BroadcastReceiver {
         if (device == null || !M1005Usb.isSupported(device)) return;
 
         BaseActivity.resetAutoPermissionState();
-        Intent open = new Intent(context, M1005Activity.class);
+        Intent open = new Intent(context, UsbPrintersActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         context.startActivity(open);
     }

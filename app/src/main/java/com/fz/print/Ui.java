@@ -156,4 +156,18 @@ public final class Ui {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
         return row;
     }
+
+    public static LinearLayout settingRow(Context context, String label, String value) {
+        LinearLayout row = row(context);
+        int pad = dp(context, 7);
+        row.setPadding(0, pad, 0, pad);
+        TextView name = label(context, label);
+        row.addView(name, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView text = body(context, value);
+        text.setTextColor(PRIMARY);
+        row.addView(text, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
+        return row;
+    }
 }

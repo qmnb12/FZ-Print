@@ -110,8 +110,17 @@ public final class M1005Activity extends BaseActivity {
         copiesSpinner = Ui.spinner(this, new String[]{"1 कॉपी", "2 कॉपियाँ", "3 कॉपियाँ"}, 0);
         modeSpinner = Ui.spinner(this, new String[]{"सामान्य", "फ़ोटो / ग्रेडिएंट"}, 0);
         darknessSpinner = Ui.spinner(this, DARKNESS_LABELS, 5);
+        card.addView(Ui.settingRow(this, "Copies", copiesSpinner));
+        card.addView(Ui.settingRow(this, "Pages", "All"));
+        card.addView(Ui.settingRow(this, "Multi-Page Printing", "Singly"));
+        card.addView(Ui.settingRow(this, "Double-Sided Printing", "One side only"));
+        card.addView(Ui.settingRow(this, "Size and Layout Options",
+                "Scale to fit | By printable area | Center"));
+        PageSpec selectedPaper = PageSpec.of(
+                PAPER_KEYS[paperSpinner.getSelectedItemPosition()], false);
+        card.addView(Ui.settingRow(this, "Paper and Printing Options",
+                paperSizeLabel(selectedPaper) + " | Normal"));
         card.addView(Ui.settingRow(this, "पेपर", paperSpinner));
-        card.addView(Ui.settingRow(this, "कॉपियाँ", copiesSpinner));
         card.addView(Ui.settingRow(this, "रेंडरिंग", modeSpinner));
         card.addView(Ui.settingRow(this, "कितना गहरा", darknessSpinner));
         TextView optionNote = Ui.body(this,
@@ -356,6 +365,13 @@ public final class M1005Activity extends BaseActivity {
                     LinearLayout view = Ui.vertical(this);
                     view.setBackgroundColor(Color.WHITE);
                     view.setPadding(dp(10), dp(10), dp(10), dp(10));
+                    TextView summary = Ui.body(this,
+                            paperSizeLabel(page) + " | Normal\n"
+                                    + "Scale to fit | By printable area | Center\n"
+                                    + "Copies: " + copies + " | All");
+                    summary.setTextColor(Ui.PRIMARY);
+                    summary.setPadding(0, 0, 0, dp(8));
+                    view.addView(summary);
                     ImageView image = new ImageView(this);
                     image.setAdjustViewBounds(true);
                     image.setMaxHeight(dp(420));
@@ -389,6 +405,12 @@ public final class M1005Activity extends BaseActivity {
                 });
             }
         });
+    }
+
+    private String paperSizeLabel(PageSpec page) {
+        if ("letter".equals(page.key)) return "Letter 216x279mm";
+        if ("a5".equals(page.key)) return "A5 148x210mm";
+        return "A4 210x297mm";
     }
 
     private void refreshAutoConnectButton() {
