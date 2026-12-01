@@ -26,6 +26,7 @@ HP LaserJet M1005 के लिए आसान Android USB प्रिंट �
 - फ़ोटो के लिए 4x4 ordered dithering; टेक्स्ट/PDF के लिए threshold
 - प्रीव्यू, गहरा अंधेरा नियंत्रण, USB स्थिति और अनुमति जाँच
 - NokoPrint जैसा **प्रिंटर कनेक्ट popup** और होम/M1005 स्क्रीन पर हरा-भ्रा कनेक्शन indicator
+- **“हमेशा अनुमति दें, दोबारा न पूछें”** विकल्प; M1005 सेटिंग्स से चालू/बंद भी किया जा सकता है
 - शेयर शीट से सीधा प्रिंट (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`)
 
 ## तकनीकी विवरण
@@ -35,6 +36,7 @@ HP LaserJet M1005 के लिए आसान Android USB प्रिंट �
 - गहरा अंधेरा: luminance को `50%` पर मानक रखा गया है; `100%` पर luminance 100 घटता है, `0%` पर 100 बढ़ता है।
 - encoder: vendored `foo2xqx` + JBIG-KIT, arm64 Android executable `app/src/main/jniLibs/arm64-v8a/libxqx.so` के रूप में पैक।
 - DOCX: `word/document.xml` से सादा टेक्स्ट निकाला जाता है; छवियाँ/जटिल लेआउट शामिल नहीं होते।
+- USB अनुमति: ऐप का popup “हमेशा अनुमति” से बंद होता है; Android सिस्टम का USB permission dialog सिस्टम-नियंत्रित है और ज़रूरत पड़ने पर दिख सकता है।
 - लाइसेंस: `foo2xqx` GPL-2.0-or-later है। ऐप को GPL-2.0-or-later के तहत वितरित करें; `LICENSE-GPL-2.0.txt` और `app/src/main/cpp/xqx/COPYING` देखें।
 - हर GitHub बिल्ड में `versionCode`/`versionName` `GITHUB_RUN_NUMBER` से बढ़ते हैं; COTG/local बिल्ड के लिए कोड में fallback version रखा गया है।
 

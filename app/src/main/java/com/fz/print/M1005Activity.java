@@ -52,6 +52,7 @@ public final class M1005Activity extends BaseActivity {
     private Spinner modeSpinner;
     private Spinner darknessSpinner;
     private Button permissionButton;
+    private Button alwaysButton;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -115,8 +116,18 @@ public final class M1005Activity extends BaseActivity {
         card.addView(Ui.settingRow(this, "कितना गहरा", darknessSpinner));
         TextView optionNote = Ui.body(this,
                 "50% सामान्य है। ज़्यादा गहरा चाहिए तो ऊपर का प्रतिशत बढ़ाएँ; प्रीव्यू में असर दिखेगा।");
-        optionNote.setPadding(0, dp(4), 0, dp(10));
+        optionNote.setPadding(0, dp(4), 0, dp(6));
         card.addView(optionNote);
+        alwaysButton = Ui.button(this, alwaysAllow() ? "हमेशा अनुमति: चालू" : "हमेशा अनुमति: बंद", false);
+        alwaysButton.setOnClickListener(view -> {
+            setAlwaysAllow(!alwaysAllow());
+            refreshAlwaysButton();
+        });
+        Ui.addWithMargin(card, alwaysButton, 6);
+        TextView alwaysNote = Ui.body(this,
+                "यह ऐप का दोबारा पूछना बंद करता है; Android सिस्टम का USB अनुमति डायलॉग अलग है।");
+        alwaysNote.setPadding(0, dp(2), 0, dp(10));
+        card.addView(alwaysNote);
         Button test = Ui.button(this, "टेस्ट पेज प्रीव्यू", false);
         test.setOnClickListener(view -> printTest());
         card.addView(test);
@@ -379,8 +390,14 @@ public final class M1005Activity extends BaseActivity {
         });
     }
 
+    private void refreshAlwaysButton() {
+        if (alwaysButton == null) return;
+        alwaysButton.setText(alwaysAllow() ? "हमेशा अनुमति: चालू" : "हमेशा अनुमति: बंद");
+    }
+
     private void refreshStatus() {
         if (status == null) return;
+        refreshAlwaysButton();
         applyConnectionBadge(statusDot, statusLabel, permissionButton);
         UsbDevice device = M1005Usb.find(this);
         StringBuilder text = new StringBuilder(M1005Usb.describe(device));

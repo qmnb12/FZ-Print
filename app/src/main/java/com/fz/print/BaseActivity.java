@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
@@ -16,6 +17,7 @@ import android.app.PendingIntent;
 import android.view.View;
 import android.view.Window;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -30,6 +32,8 @@ import java.io.File;
 public abstract class BaseActivity extends Activity {
 
     private static final String USB_PERMISSION = "com.fz.print.USB_PERMISSION";
+    private static final String PREFS_NAME = "fz_print_prefs";
+    private static final String KEY_ALWAYS_ALLOW = "always_allow";
     private static boolean connectPromptShown;
 
     private ProgressDialog progress;
@@ -108,6 +112,25 @@ public abstract class BaseActivity extends Activity {
                 .show();
     }
 
+    protected boolean alwaysAllow() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        return prefs.getBoolean(KEY_ALWAYS_ALLOW, false);
+    }
+
+    protected void setAlwaysAllow(boolean value) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        prefs.edit().putBoolean(KEY_ALWAYS_ALLOW, value).apply();
+    }
+
+    private CheckBox alwaysAllowCheckbox() {
+        CheckBox checkBox = new CheckBox(this);
+        checkBox.setText("हमेशा अनुमति दें, दोबारा न पूछें");
+        checkBox.setChecked(alwaysAllow());
+        int side = dp(16);
+        checkBox.setPadding(side, dp(4), side, dp(6));
+        return checkBox;
+    }
+
     protected void applyConnectionBadge(TextView dot, TextView label, Button button) {
         if (dot == null || label == null || button == null) return;
         UsbDevice device = M1005Usb.find(this);
@@ -128,12 +151,15 @@ public abstract class BaseActivity extends Activity {
 
     protected void showConnectDialog(Runnable onConnected) {
         UsbDevice device = M1005Usb.find(this);
+        CheckBox always = alwaysAllowCheckbox();
         if (device == null) {
             new AlertDialog.Builder(this)
                     .setTitle("प्रिंटर कनेक्ट करें")
                     .setMessage("HP LaserJet M1005 को OTG केबल से जोड़ें और प्रिंटर चालू करें। "
                             + "फिर ‘दुबारा जाँचें’ दबाएँ।")
+                    .setView(always)
                     .setPositiveButton("दुबारा जाँचें", (dialog, which) -> {
+                        setAlwaysAllow(always.isChecked());
                         if (onConnected != null) onConnected.run();
                     })
                     .setNegativeButton("बाद में", null)
@@ -148,17 +174,20 @@ public abstract class BaseActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("प्रिंटर कनेक्ट करें")
                 .setMessage("M1005 मिल गया है। USB अनुमति दें ताकि प्रिंट जॉब भेजी जा सके।")
-                .setPositiveButton("अनुमति दें", (dialog, which) ->
-                        requestUsbPermission(device, () -> {
-                            alert("प्रिंटर कनेक्ट है", "अब प्रिंट कर सकते हैं।");
-                            if (onConnected != null) onConnected.run();
-                        }))
+                .setView(always)
+                .setPositiveButton("अनुमति दें", (dialog, which) -> {
+                    setAlwaysAllow(always.isChecked());
+                    requestUsbPermission(device, () -> {
+                        alert("प्रिंटर कनेक्ट है", "अब प्रिंट कर सकते हैं।");
+                        if (onConnected != null) onConnected.run();
+                    });
+                })
                 .setNegativeButton("बाद में", null)
                 .show();
     }
 
     protected void maybeShowConnectPrompt() {
-        if (connectPromptShown) return;
+        if (connectPromptShown || alwaysAllow()) return;
         UsbDevice device = M1005Usb.find(this);
         if (device != null && hasUsbPermission(device)) return;
         connectPromptShown = true;
