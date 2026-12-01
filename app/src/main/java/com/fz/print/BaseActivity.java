@@ -22,6 +22,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.fz.print.core.M1005Printer;
 import com.fz.print.core.M1005Usb;
@@ -64,6 +65,7 @@ public abstract class BaseActivity extends Activity {
     protected void onResume() {
         super.onResume();
         registerUsbStateReceiver();
+        maybeAutoRequestUsbPermission(null);
     }
 
     @Override
@@ -175,7 +177,10 @@ public abstract class BaseActivity extends Activity {
         if (prefs.contains(KEY_AUTO_CONNECT)) {
             return prefs.getBoolean(KEY_AUTO_CONNECT, false);
         }
-        return prefs.getBoolean(KEY_ALWAYS_ALLOW, false);
+        if (prefs.contains(KEY_ALWAYS_ALLOW)) {
+            return prefs.getBoolean(KEY_ALWAYS_ALLOW, false);
+        }
+        return true;
     }
 
     protected void setAutoConnectOnAttach(boolean value) {
@@ -185,6 +190,15 @@ public abstract class BaseActivity extends Activity {
                 .remove(KEY_ALWAYS_ALLOW)
                 .apply();
         if (value) resetAutoPermissionState();
+    }
+
+    private boolean isForeground() {
+        return !isFinishing() && !isDestroyed() && !isChangingConfigurations();
+    }
+
+    private void applyConnectionUi(Runnable callback) {
+        if (callback != null) callback.run();
+        onUsbStateChanged();
     }
 
     private CheckBox autoConnectCheckbox() {
@@ -261,12 +275,26 @@ public abstract class BaseActivity extends Activity {
     }
 
     protected void maybeAutoRequestUsbPermission(Runnable callback) {
-        if (!autoConnectOnAttach() || autoPermissionDenied) return;
+        if (!isForeground() || !autoConnectOnAttach() || autoPermissionDenied) return;
         UsbDevice device = M1005Usb.find(this);
-        if (device == null || hasUsbPermission(device)) return;
-        requestUsbPermission(device, callback, () -> {
+        if (device == null) {
+            applyConnectionUi(callback);
+            return;
+        }
+        if (hasUsbPermission(device)) {
+            applyConnectionUi(callback);
+            return;
+        }
+        if (usbPermissionRequestActive) return;
+        alert("प्रिंटर मिला", "HP LaserJet M1005 कनेक्ट हो रहा है…");
+        requestUsbPermission(device, () -> {
+            if (isForeground()) {
+                Toast.makeText(this, "प्रिंटर कनेक्ट हो गया", Toast.LENGTH_SHORT).show();
+            }
+            applyConnectionUi(callback);
+        }, () -> {
             autoPermissionDenied = true;
-            if (callback != null) callback.run();
+            applyConnectionUi(callback);
         });
     }
 
