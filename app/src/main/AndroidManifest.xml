@@ -32,14 +32,7 @@
         <activity
             android:name=".UsbPrintersActivity"
             android:exported="true"
-            android:launchMode="singleTop">
-            <intent-filter>
-                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
-                android:resource="@xml/device_filter" />
-        </activity>
+            android:launchMode="singleTop" />
 
         <activity
             android:name=".M1005Activity"
@@ -55,17 +48,6 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
-
-        <receiver
-            android:name=".UsbAttachReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
-                android:resource="@xml/device_filter" />
-        </receiver>
     </application>
 
 </manifest>

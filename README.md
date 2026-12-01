@@ -25,7 +25,7 @@ HP LaserJet M1005 के लिए आसान Android USB प्रिंट �
 - 600 dpi मोनोक्रोम XQX/JBIG आउटपुट
 - फ़ोटो के लिए 4x4 ordered dithering; टेक्स्ट/PDF के लिए threshold
 - प्रीव्यू, गहरा अंधेरा नियंत्रण, USB स्थिति और अनुमति जाँच
-- NokoPrint जैसी **USB Printers** स्क्रीन, सिस्टम “Always open FZ Print when M1005 is connected” डायलॉग, कनेक्ट popup और हरा-भ्रा कनेक्शन indicator
+- NokoPrint जैसी **USB Printers** स्क्रीन, कनेक्ट popup और हरा-भ्रा कनेक्शन indicator (ऐप खुला होने पर ही AUTO Detect)
 - NokoPrint जैसे **Print Settings** और **Print Preview** सारांश (Copies, Pages, Singly, One side only, Scale to fit, Paper)
 - **“केबल लगाते ही अपने आप कनेक्ट”** विकल्प; M1005 सेटिंग्स से चालू/बंद भी किया जा सकता है
 - शेयर शीट से सीधा प्रिंट (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`)
@@ -37,8 +37,8 @@ HP LaserJet M1005 के लिए आसान Android USB प्रिंट �
 - गहरा अंधेरा: luminance को `50%` पर मानक रखा गया है; `100%` पर luminance 100 घटता है, `0%` पर 100 बढ़ता है।
 - encoder: vendored `foo2xqx` + JBIG-KIT, arm64 Android executable `app/src/main/jniLibs/arm64-v8a/libxqx.so` के रूप में पैक।
 - DOCX: `word/document.xml` से सादा टेक्स्ट निकाला जाता है; छवियाँ/जटिल लेआउट शामिल नहीं होते।
-- USB attach: `UsbAttachReceiver` + `res/xml/device_filter.xml` (VID `1008`, PID `15127`) केबल लगाते ही M1005 स्क्रीन खोलता है और सेटिंग्स चालू होने पर अनुमति/कनेक्शन अपने आप चलाता है।
-- Android सिस्टम का USB permission dialog सिस्टम-नियंत्रित है; ऐप attach event पर उसे ट्रिगर कर सकता है, पर उसे permanently bypass नहीं कर सकता।
+- USB attach: ऐप खुला होने पर ही dynamic receiver cable event पकड़ता है, USB Printers/मुख्य स्क्रीन refresh होती है और “केबल लगाते ही कनेक्ट” चालू होने पर अनुमति अपने आप चलती है; app band hone पर कोई system dialog नहीं।
+- एक बार कनेक्ट होने के बाद flag सेव हो जाता है, इसलिए आगे चुपचाप कनेक्ट रहता है और बार-बार popup/alert नहीं दिखता; Android का system USB permission dialog सिस्टम-नियंत्रित है।
 - लाइसेंस: `foo2xqx` GPL-2.0-or-later है। ऐप को GPL-2.0-or-later के तहत वितरित करें; `LICENSE-GPL-2.0.txt` और `app/src/main/cpp/xqx/COPYING` देखें।
 - हर GitHub बिल्ड में `versionCode`/`versionName` `GITHUB_RUN_NUMBER` से बढ़ते हैं; COTG/local बिल्ड के लिए कोड में fallback version रखा गया है।
 

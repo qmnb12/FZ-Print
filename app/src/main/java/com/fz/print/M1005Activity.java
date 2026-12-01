@@ -519,6 +519,11 @@ public final class M1005Activity extends BaseActivity {
     }
 
     @Override
+    protected void onUsbStateChanged() {
+        refreshStatus();
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);

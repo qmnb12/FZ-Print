@@ -55,6 +55,11 @@ public final class MainActivity extends BaseActivity {
     }
 
     @Override
+    protected void onUsbStateChanged() {
+        refreshConnection();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         refreshConnection();

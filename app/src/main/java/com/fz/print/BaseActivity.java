@@ -43,6 +43,8 @@ public abstract class BaseActivity extends Activity {
     private Runnable usbPermissionCallback;
     private Runnable usbPermissionDeniedCallback;
     private boolean usbPermissionRequestActive;
+    private BroadcastReceiver usbStateReceiver;
+    private boolean usbStateReceiverRegistered;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -56,6 +58,54 @@ public abstract class BaseActivity extends Activity {
         } else {
             window.setNavigationBarColor(Ui.PRIMARY_DARK);
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        registerUsbStateReceiver();
+    }
+
+    @Override
+    protected void onPause() {
+        unregisterUsbStateReceiver();
+        super.onPause();
+    }
+
+    private void registerUsbStateReceiver() {
+        if (usbStateReceiverRegistered) return;
+        usbStateReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                onUsbStateChanged();
+                if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())
+                        && autoConnectOnAttach()) {
+                    maybeAutoRequestUsbPermission(BaseActivity.this::onUsbStateChanged);
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(usbStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(usbStateReceiver, filter);
+        }
+        usbStateReceiverRegistered = true;
+    }
+
+    private void unregisterUsbStateReceiver() {
+        if (!usbStateReceiverRegistered || usbStateReceiver == null) return;
+        try {
+            unregisterReceiver(usbStateReceiver);
+        } catch (Exception ignored) {
+        }
+        usbStateReceiver = null;
+        usbStateReceiverRegistered = false;
+    }
+
+    protected void onUsbStateChanged() {
     }
 
     protected void buildScreen(String title, String subtitle, boolean back, LinearLayout body) {
@@ -193,6 +243,7 @@ public abstract class BaseActivity extends Activity {
                 .setPositiveButton("अनुमति दें", (dialog, which) -> {
                     setAutoConnectOnAttach(auto.isChecked());
                     requestUsbPermission(device, () -> {
+                        setAutoConnectOnAttach(true);
                         alert("प्रिंटर कनेक्ट है", "अब प्रिंट कर सकते हैं।");
                         if (onConnected != null) onConnected.run();
                     });
