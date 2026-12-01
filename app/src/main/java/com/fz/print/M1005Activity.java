@@ -45,6 +45,8 @@ public final class M1005Activity extends BaseActivity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     private TextView status;
+    private TextView statusDot;
+    private TextView statusLabel;
     private Spinner paperSpinner;
     private Spinner copiesSpinner;
     private Spinner modeSpinner;
@@ -73,23 +75,31 @@ public final class M1005Activity extends BaseActivity {
         TextView guide = Ui.body(this, "OTG केबल से M1005 जोड़ें और प्रिंटर चालू रखें।");
         guide.setPadding(0, dp(6), 0, dp(8));
         card.addView(guide);
+
+        LinearLayout badge = Ui.row(this);
+        statusDot = Ui.text(this, "●", 18f, 0xFF9AA5A0, true);
+        statusDot.setPadding(0, 0, dp(8), 0);
+        badge.addView(statusDot, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        statusLabel = Ui.body(this, "");
+        badge.addView(statusLabel, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        permissionButton = Ui.button(this, "कनेक्ट करें", false);
+        permissionButton.setOnClickListener(view -> showConnectDialog(this::refreshStatus));
+        LinearLayout.LayoutParams permissionParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        permissionParams.leftMargin = dp(8);
+        badge.addView(permissionButton, permissionParams);
+        card.addView(badge);
+
         status = Ui.body(this, "");
         status.setTextColor(Ui.PRIMARY);
+        status.setPadding(0, dp(8), 0, dp(8));
         card.addView(status);
         LinearLayout buttons = Ui.row(this);
         Button refresh = Ui.button(this, "जाँचें", false);
-        permissionButton = Ui.button(this, "अनुमति दें", true);
-        LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        refreshParams.rightMargin = dp(8);
-        buttons.addView(refresh, refreshParams);
-        buttons.addView(permissionButton, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         refresh.setOnClickListener(view -> refreshStatus());
-        permissionButton.setOnClickListener(view -> {
-            UsbDevice device = M1005Usb.find(this);
-            requestUsbPermission(device, this::refreshStatus);
-        });
+        buttons.addView(refresh);
         card.addView(buttons);
 
         card.addView(divider());
@@ -114,6 +124,7 @@ public final class M1005Activity extends BaseActivity {
 
         buildScreen("M1005 सीधा USB", "फ़ाइल चुनें या शेयर करें, प्रिंट हो जाए", true, body);
         refreshStatus();
+        maybeShowConnectPrompt();
         if (state == null) handleShared(getIntent());
     }
 
@@ -370,19 +381,15 @@ public final class M1005Activity extends BaseActivity {
 
     private void refreshStatus() {
         if (status == null) return;
+        applyConnectionBadge(statusDot, statusLabel, permissionButton);
         UsbDevice device = M1005Usb.find(this);
         StringBuilder text = new StringBuilder(M1005Usb.describe(device));
-        if (device != null) {
-            boolean allowed = hasUsbPermission(device);
-            text.append("\n");
-            text.append(allowed ? "USB अनुमति मिल गई है।" : "USB अनुमति बाकी है; प्रिंट करते समय माँगी जाएगी।");
-            permissionButton.setText(allowed ? "अनुमति मिली" : "अनुमति दें");
-            permissionButton.setEnabled(!allowed);
-            permissionButton.setAlpha(allowed ? 0.5f : 1f);
-        } else {
+        if (device == null) {
             text.append("\nOTG केबल, प्रिंटर पावर और Android USB host जाँचें।");
-            permissionButton.setEnabled(false);
-            permissionButton.setAlpha(0.5f);
+        } else {
+            text.append(hasUsbPermission(device)
+                    ? "\nUSB अनुमति मिल गई है।"
+                    : "\nUSB अनुमति बाकी है; कनेक्ट करें दबाएँ।");
         }
         status.setText(text.toString());
     }

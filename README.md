@@ -25,6 +25,7 @@ HP LaserJet M1005 के लिए आसान Android USB प्रिंट �
 - 600 dpi मोनोक्रोम XQX/JBIG आउटपुट
 - फ़ोटो के लिए 4x4 ordered dithering; टेक्स्ट/PDF के लिए threshold
 - प्रीव्यू, गहरा अंधेरा नियंत्रण, USB स्थिति और अनुमति जाँच
+- NokoPrint जैसा **प्रिंटर कनेक्ट popup** और होम/M1005 स्क्रीन पर हरा-भ्रा कनेक्शन indicator
 - शेयर शीट से सीधा प्रिंट (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`)
 
 ## तकनीकी विवरण

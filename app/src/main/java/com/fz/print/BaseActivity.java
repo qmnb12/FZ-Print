@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.app.PendingIntent;
 import android.view.View;
 import android.view.Window;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -29,6 +30,7 @@ import java.io.File;
 public abstract class BaseActivity extends Activity {
 
     private static final String USB_PERMISSION = "com.fz.print.USB_PERMISSION";
+    private static boolean connectPromptShown;
 
     private ProgressDialog progress;
     private BroadcastReceiver usbPermissionReceiver;
@@ -104,6 +106,63 @@ public abstract class BaseActivity extends Activity {
                 .setMessage(message)
                 .setPositiveButton("ठीक है", null)
                 .show();
+    }
+
+    protected void applyConnectionBadge(TextView dot, TextView label, Button button) {
+        if (dot == null || label == null || button == null) return;
+        UsbDevice device = M1005Usb.find(this);
+        boolean connected = device != null && hasUsbPermission(device);
+        dot.setText("●");
+        dot.setTextColor(connected ? 0xFF2E7D32 : 0xFF9AA5A0);
+        if (connected) {
+            label.setText("प्रिंटर कनेक्ट है — अब प्रिंट कर सकते हो");
+        } else if (device == null) {
+            label.setText("प्रिंटर नहीं मिला — OTG जोड़ें और पावर चालू करें");
+        } else {
+            label.setText("प्रिंटर मिल गया — USB अनुमति बाकी है");
+        }
+        button.setText(connected ? "कनेक्ट है" : "कनेक्ट करें");
+        button.setEnabled(!connected);
+        button.setAlpha(connected ? 0.5f : 1f);
+    }
+
+    protected void showConnectDialog(Runnable onConnected) {
+        UsbDevice device = M1005Usb.find(this);
+        if (device == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("प्रिंटर कनेक्ट करें")
+                    .setMessage("HP LaserJet M1005 को OTG केबल से जोड़ें और प्रिंटर चालू करें। "
+                            + "फिर ‘दुबारा जाँचें’ दबाएँ।")
+                    .setPositiveButton("दुबारा जाँचें", (dialog, which) -> {
+                        if (onConnected != null) onConnected.run();
+                    })
+                    .setNegativeButton("बाद में", null)
+                    .show();
+            return;
+        }
+        if (hasUsbPermission(device)) {
+            alert("प्रिंटर कनेक्ट है", "HP LaserJet M1005 तैयार है। अब आप प्रिंट कर सकते हैं।");
+            if (onConnected != null) onConnected.run();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("प्रिंटर कनेक्ट करें")
+                .setMessage("M1005 मिल गया है। USB अनुमति दें ताकि प्रिंट जॉब भेजी जा सके।")
+                .setPositiveButton("अनुमति दें", (dialog, which) ->
+                        requestUsbPermission(device, () -> {
+                            alert("प्रिंटर कनेक्ट है", "अब प्रिंट कर सकते हैं।");
+                            if (onConnected != null) onConnected.run();
+                        }))
+                .setNegativeButton("बाद में", null)
+                .show();
+    }
+
+    protected void maybeShowConnectPrompt() {
+        if (connectPromptShown) return;
+        UsbDevice device = M1005Usb.find(this);
+        if (device != null && hasUsbPermission(device)) return;
+        connectPromptShown = true;
+        showConnectDialog(null);
     }
 
     protected void showProgress(String message) {
