@@ -8,7 +8,7 @@ val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 // Local builds (COTG) have no GITHUB_RUN_NUMBER. Keep a fallback that is
 // never lower than the latest published version, otherwise a fresh local
 // build misleadingly reports an old version in the About/log screen.
-val appVersionCode = maxOf(ciRunNumber ?: 19, 19)
+val appVersionCode = maxOf(ciRunNumber ?: 20, 20)
 val appVersionName = "1.0.$appVersionCode"
 
 android {
@@ -32,6 +32,18 @@ android {
         buildConfig = false
     }
 
+    signingConfigs {
+        // A fixed debug key committed to the repo. CI and COTG both use it,
+        // so a new build can be installed over the previous one without
+        // uninstalling. This is a debug key, not a production release key.
+        create("fixedDebug") {
+            storeFile = rootProject.file("keystore/fz-debug.jks")
+            storePassword = "fzprint"
+            keyAlias = "fzdebug"
+            keyPassword = "fzprint"
+        }
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -50,6 +62,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("fixedDebug")
+        }
         release {
             isMinifyEnabled = false
             isShrinkResources = false

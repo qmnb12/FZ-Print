@@ -75,10 +75,12 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 
 `.github/workflows/android-build.yml` हर push पर debug APK बनाता है और `FZ-Print-debug` artifact में अपलोड करता है। हर build में `versionCode`/`versionName` `GITHUB_RUN_NUMBER` से बढ़ते हैं।
 
+Debug APK अब repo की fixed key `keystore/fz-debug.jks` से sign होता है, इसलिए GitHub Actions और COTG दोनों की builds एक-दूसरे के ऊपर install हो जाती हैं। पहली बार पुरानी अलग-key वाली APK को uninstall करना पड़ेगा; उसके बाद बार-बार uninstall की ज़रूरत नहीं। यह सिर्फ़ debug key है (public repo में है), production release के लिए अलग private key इस्तेमाल करें।
+
 ### स्थानीय Gradle
 
 ```bash
-./gradlew :app:assembleDebug
+sh gradlew :app:assembleDebug
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`
