@@ -30,6 +30,7 @@ import com.fz.print.core.M1005Printer;
 import com.fz.print.core.M1005Usb;
 import com.fz.print.core.PageSpec;
 import com.fz.print.core.UsbLog;
+import com.fz.print.core.UsbSupport;
 
 import java.io.File;
 
@@ -146,11 +147,22 @@ public abstract class BaseActivity extends Activity {
     private void pollUsbState() {
         UsbDevice device = M1005Usb.find(this);
         boolean permitted = device != null && hasUsbPermission(device);
-        String signature = device == null ? "none"
-                : M1005Usb.identity(device) + "|" + permitted;
+        UsbSupport.Scan scan = null;
+        String signature;
+        if (device != null) {
+            signature = M1005Usb.identity(device) + "|" + permitted;
+        } else {
+            scan = UsbSupport.scan(this);
+            signature = "none|host=" + scan.hostSupported
+                    + "|devices=" + scan.deviceCount
+                    + "|printers=" + scan.printerCount;
+        }
         if (signature.equals(lastUsbSignature)) return;
-        UsbLog.log(this, "poll " + (device == null ? "no M1005"
-                : M1005Usb.identity(device) + " permission=" + permitted));
+        UsbLog.log(this, device == null
+                ? "poll no M1005; host=" + scan.hostSupported
+                + " usbDevices=" + scan.deviceCount
+                + " printers=" + scan.printerCount
+                : "poll " + M1005Usb.identity(device) + " permission=" + permitted);
         lastUsbSignature = signature;
         onUsbStateChanged();
         if (device != null && !permitted) {
