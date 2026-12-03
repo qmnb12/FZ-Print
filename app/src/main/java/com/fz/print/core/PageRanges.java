@@ -32,6 +32,49 @@ public final class PageRanges {
     }
 
     /**
+     * Returns the selected pages as 0-based indexes, in the order they should
+     * be printed. An empty range means every page.
+     */
+    public static int[] select(int pageCount, String value, boolean reverse) {
+        if (pageCount <= 0) return new int[0];
+        boolean[] selected = new boolean[pageCount];
+        int count = 0;
+        List<int[]> ranges = parse(value);
+        if (ranges.isEmpty()) {
+            for (int index = 0; index < pageCount; index++) selected[index] = true;
+            count = pageCount;
+        } else {
+            for (int[] range : ranges) {
+                if (range == null || range.length < 2) continue;
+                int start = Math.max(1, range[0]);
+                int end = Math.min(pageCount, range[1]);
+                for (int page = start; page <= end; page++) {
+                    if (!selected[page - 1]) {
+                        selected[page - 1] = true;
+                        count++;
+                    }
+                }
+            }
+        }
+        if (count == 0) {
+            for (int index = 0; index < pageCount; index++) selected[index] = true;
+            count = pageCount;
+        }
+        int[] pages = new int[count];
+        int cursor = 0;
+        if (reverse) {
+            for (int index = pageCount - 1; index >= 0; index--) {
+                if (selected[index]) pages[cursor++] = index;
+            }
+        } else {
+            for (int index = 0; index < pageCount; index++) {
+                if (selected[index]) pages[cursor++] = index;
+            }
+        }
+        return pages;
+    }
+
+    /**
      * Returns null when the value is valid, otherwise a short message that can
      * be shown directly in the page-range dialog.
      */

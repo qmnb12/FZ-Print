@@ -33,6 +33,17 @@ android {
         jniLibs {
             useLegacyPackaging = true
         }
+        resources {
+            // bcprov, bcpkix and bcutil each ship the same signed-JAR
+            // metadata. It is not needed at runtime and would otherwise
+            // collide while merging Java resources.
+            excludes.addAll(listOf(
+                "META-INF/BC1024KE.DSA",
+                "META-INF/BC1024KE.SF",
+                "META-INF/BC2048KE.DSA",
+                "META-INF/BC2048KE.SF"
+            ))
+        }
     }
 
     buildTypes {
@@ -41,6 +52,16 @@ android {
             isShrinkResources = false
         }
     }
+}
+
+dependencies {
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("eu.agno3.jcifs:jcifs-ng:2.1.10") {
+        // PDFBox already brings the BouncyCastle provider; jcifs-ng would
+        // otherwise add a second, newer copy with duplicate classes.
+        exclude(group = "org.bouncycastle")
+    }
+    implementation("org.slf4j:slf4j-nop:1.7.36")
 }
 
 tasks.withType<JavaCompile>().configureEach {

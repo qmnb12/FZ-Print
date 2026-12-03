@@ -28,6 +28,7 @@ public final class PrinterDiscovery {
     private static final String TYPE_IPP = "_ipp._tcp.";
     private static final String TYPE_IPPS = "_ipps._tcp.";
     private static final String TYPE_RAW = "_pdl-datastream._tcp.";
+    private static final String TYPE_LPD = "_printer._tcp.";
 
     private final NsdManager nsd;
     private final List<NsdManager.DiscoveryListener> listeners = new ArrayList<>();
@@ -55,6 +56,7 @@ public final class PrinterDiscovery {
         discover(TYPE_IPP);
         discover(TYPE_IPPS);
         discover(TYPE_RAW);
+        discover(TYPE_LPD);
     }
 
     public void stop() {
@@ -157,6 +159,11 @@ public final class PrinterDiscovery {
         if (TYPE_RAW.equals(type)) {
             return Printer.raw(serviceName, model, host,
                     port > 0 ? port : 9100, note);
+        }
+        if (TYPE_LPD.equals(type)) {
+            String queue = path.isEmpty() ? "lp" : path;
+            return Printer.lpd(serviceName, model, host,
+                    port > 0 ? port : 515, queue, note);
         }
         boolean secure = TYPE_IPPS.equals(type);
         return Printer.ipp(serviceName, model, host,

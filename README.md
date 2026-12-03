@@ -1,31 +1,38 @@
 # FZ Print
 
-FZ Print एक सीधा Android प्रिंट ऐप है — NokoPrint जैसी सरल होम स्क्रीन, प्रिंटर चुनने की सुविधा, प्रीव्यू और प्रिंट सेटिंग्स। यह **Wi-Fi (AirPrint/IPP और raw 9100)** और **HP LaserJet M1005 OTG USB** दोनों पर प्रिंट करता है। कोई अकाउंट, क्लाउड या विज्ञापन नहीं; दस्तावेज़ डिवाइस पर ही रहते हैं।
+FZ Print एक सीधा Android प्रिंट ऐप है — NokoPrint जैसी सरल होम स्क्रीन, प्रिंटर चुनने की सुविधा, प्रीव्यू और प्रिंट सेटिंग्स। यह **Wi-Fi (AirPrint/IPP, IPPS, raw 9100 और LPD)**, **Windows/SMB share**, **Bluetooth SPP** और **HP LaserJet M1005 OTG USB** पर प्रिंट करता है। कोई अकाउंट, क्लाउड या विज्ञापन नहीं; दस्तावेज़ डिवाइस पर ही रहते हैं।
 
 ## मुख्य बात
 
-- NokoPrint जैसी होम स्क्रीन: **Documents**, **Photos and images**, **Web pages** और हाल में खोली गई फ़ाइलों की **Recent** सूची।
+- NokoPrint जैसी होम स्क्रीन: **Documents**, **Photos and images**, **Web pages**, **Clipboard** और हाल में खोली गई फ़ाइलों की **Recent** सूची।
 - ऊपर नीली **प्रिंटर बार**: चुना हुआ प्रिंटर, USB स्थिति और प्रिंटर बदलने का विकल्प।
-- Wi-Fi प्रिंटर अपने आप खोजे जाते हैं (AirPrint/IPP, IPPS और raw 9100); चाहें तो IP/होस्टनाम से मैन्युअल भी जोड़ सकते हैं।
-- प्रिंट से पहले **प्रीव्यू** और NokoPrint जैसी सेटिंग्स: Copies, Pages, Paper size, Color, Double-sided, Orientation; USB के लिए Darkness और Photo/Normal rendering।
-- **Pages** अब USB M1005 पर भी काम करता है — जैसे `1-3,5` सिर्फ़ चुने हुए पेज प्रिंट करता है।
+- Wi-Fi प्रिंटर अपने आप खोजे जाते हैं (`_ipp._tcp`, `_ipps._tcp`, `_pdl-datastream._tcp` और `_printer._tcp`); चाहें तो IPP, raw, LPD, SMB या Bluetooth प्रिंटर मैन्युअल भी जोड़ सकते हैं।
+- प्रिंट से पहले **प्रीव्यू** और NokoPrint जैसी सेटिंग्स: Copies (1–99), Pages, Reverse order, Paper size, Custom size, Color, Double-sided, Orientation, Quality, Media type, Scaling, Margins और Photo layout (1/2/4/6/9 प्रति पेज)।
+- **PDF password**: एन्क्रिप्टेड PDF का पासवर्ड माँगकर PDFBox से खोला जाता है; फिर सामान्य प्रीव्यू/प्रिंट होता है।
+- **Save as PDF**: प्रीव्यू स्क्रीन से चुने हुए पेज/क्रम के साथ PDF सुरक्षित कर सकते हैं।
 - **Web pages**: ऐप के अंदर पेज खुलता है और स्थानीय रूप से PDF बनाकर प्रिंट होता है; पेज किसी सर्वर पर नहीं भेजा जाता।
-- किसी भी ऐप से **Share → FZ Print** करके सीधे प्रिंट स्क्रीन खोल सकते हैं।
+- **Clipboard**: कॉपी किए हुए टेक्स्ट को सीधे प्रिंट कर सकते हैं।
+- किसी भी ऐप से **Share → FZ Print** करके सीधे प्रिंट स्क्रीन खोल सकते हैं (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`)।
+- IPP प्रिंटर की **status, queued jobs और ink/toner levels** देख सकते हैं।
 
 ## इस्तेमाल
 
 1. ऊपर नीली प्रिंटर बार दबाएँ।
-2. **Wi-Fi प्रिंटर** अपने आप दिखते हैं; न दिखे तो **Add printer by IP** से IP, पोर्ट (आम तौर पर 631) और IPP path डालें।
+2. **Wi-Fi प्रिंटर** अपने आप दिखते हैं। न दिखें तो **Add printer** से AirPrint/IPP, direct socket 9100, LPD, SMB या Bluetooth चुनें।
 3. **HP LaserJet M1005** OTG केबल से जोड़ें और प्रिंटर चालू करें; पहली बार Android USB अनुमति दें।
-4. होम से Documents, Photos या Web pages चुनें — या Recent से कोई फ़ाइल दोबारा खोलें।
+4. होम से Documents, Photos, Web pages या Clipboard चुनें — या Recent से कोई फ़ाइल दोबारा खोलें।
 5. प्रीव्यू में सेटिंग्स जाँचें और **Print** दबाएँ।
 
-### Wi-Fi प्रिंटिंग
+### Wi-Fi और नेटवर्क प्रिंटिंग
 
-- **AirPrint/IPP**: प्रिंटर को PDF भेजा जाता है; copies, page-ranges, media, sides, colour और orientation IPP attributes के रूप में जाते हैं।
-- **IPPS**: पहले HTTPS पर कोशिश; सर्टिफ़िकेट/कनेक्शन न मिले तो उसी प्रिंटर पर सादे HTTP पर fallback।
+- **AirPrint/IPP**: PDF भेजा जाता है; copies, page-ranges, media, sides, colour, orientation, print-quality, media-type और print-scaling IPP attributes के रूप में जाते हैं। Custom paper के लिए `media-col` collection भेजा जाता है।
+- **IPP authentication**: username/password देने पर HTTP Basic auth भेजा जाता है।
+- **IPPS**: पहले HTTPS पर कोशिश; कनेक्शन न मिले तो उसी प्रिंटर पर सादे HTTP पर fallback।
 - **Raw 9100**: जो प्रिंटर IPP नहीं बोलते, उनके लिए PDF सीधे socket पर भेजा जाता है। प्रिंटर को PDF समझना आना चाहिए।
+- **LPD/LPR (port 515)**: RFC 1179 control + data files भेजे जाते हैं। Queue को PDF समझना आना चाहिए।
+- **Windows/SMB**: jcifs-ng से SMB1–SMB3 share पर PDF लिखा जाता है। यह experimental है; printer share की जगह ऐसा share/folder दें जो आने वाली PDF को प्रिंट करता हो।
 - **मैन्युअल IP**: पहले IPP पथों (`/ipp/print`, `/`, `/printers`) पर जाँच होती है; न मिले तो port 9100 direct printer जोड़ने का विकल्प मिलता है।
+- **Bluetooth SPP**: paired printer चुनें या MAC address डालें। PDF सीधे SPP socket पर भेजा जाता है; vendor-specific format वाले प्रिंटर PDF नहीं समझेंगे।
 
 ### USB M1005
 
@@ -37,28 +44,28 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 
 ## फ़ीचर
 
-- JPG, PNG, WebP, BMP, GIF फ़ोटो
-- PDF, TXT, CSV, HTML, JSON, XML, LOG, MD, DOCX
-- A4, Letter, A5, 4×6 (4×6 सिर्फ़ Wi-Fi प्रिंटर के लिए)
-- 1–10 कॉपियाँ
-- Pages: `1-3,5` जैसी range — USB और IPP दोनों पर
-- Colour/Grayscale, duplex (long/short edge), orientation — Wi-Fi प्रिंटर पर
-- USB darkness (0–100%) और Photo/Normal rendering
-- Recent सूची (आखिरी 6 single-file picks; long-press से हटाएँ)
-- Wi-Fi प्रिंटर auto-discovery, manual IP, saved printers और selected printer
-- Share sheet से सीधा प्रिंट (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`)
-- प्रीव्यू में पेज बदलने के बटन और कुल पेज संख्या
+- **फ़ाइलें**: PDF (password-protected सहित), JPG, PNG, WebP, BMP, GIF, HEIC/HEIF (Android 9+), TXT, CSV, HTML, Markdown, JSON, XML, LOG, DOCX, XLSX, PPTX, ODT और EML।
+- **पेपर**: A4, Letter, Legal, A5, A6, B5, 4×6 और custom size (25–500 mm)।
+- **लेआउट**: Copies 1–99, Pages (`1-3,5`), Reverse page order, Colour/Grayscale, Double-sided (long/short edge), Orientation, Quality, Media type, Scaling, Margins और Photo grid।
+- **फ़ोटो**: एक साथ कई फ़ोटो, EXIF orientation, 1/2/4/6/9 प्रति पेज, fit/fill।
+- **Office**: DOCX/XLSX/PPTX/ODT से टेक्स्ट निकालकर PDF बनाया जाता है (formatting, images और charts नहीं)।
+- **Recent** सूची (आखिरी 6 single-file picks; long-press से हटाएँ)।
+- **प्रिंटर प्रबंधन**: auto-discovery, manual add, saved printers, long-press से status/remove।
+- **प्रीव्यू** में पेज बदलने के बटन और कुल पेज संख्या।
 
 ## तकनीकी विवरण
 
 - `minSdk 24`, `targetSdk 34`, `compileSdk 36`; package `com.fz.print`.
-- Wi-Fi discovery: Android `NsdManager` से `_ipp._tcp`, `_ipps._tcp`, `_pdl-datastream._tcp`.
-- IPP client: IPP/1.1 Print-Job और Get-Printer-Attributes; `HttpURLConnection`; IPPS से HTTP fallback.
+- Wi-Fi discovery: Android `NsdManager` से `_ipp._tcp`, `_ipps._tcp`, `_pdl-datastream._tcp` और `_printer._tcp`.
+- IPP client: IPP/1.1 Print-Job और Get-Printer-Attributes; `HttpURLConnection`; Basic auth; IPPS से HTTP fallback.
 - Raw client: port 9100, हर copy के लिए अलग socket.
-- Web print: system `WebView` को printable width पर layout करके page-by-page capture; अधिकतम 30 पेज; फिर उसी PDF को सामान्य प्रिंट फ़्लो में भेजा जाता है।
+- LPD client: RFC 1179, port 515, custom queue.
+- Bluetooth client: SPP UUID `00001101-0000-1000-8000-00805F9B34FB`; secure socket fail होने पर insecure socket fallback.
+- SMB client: `eu.agno3.jcifs:jcifs-ng`; SMB1 से SMB3 negotiation; optional domain\user authentication.
+- PDF engine: `PdfRenderer` preview/raster के लिए; PDFBox-Android सिर्फ़ password हटाने और चुने हुए पेजों का subset बनाने के लिए।
+- Web print: system `WebView` को printable width पर layout करके page-by-page capture; अधिकतम 30 पेज.
 - USB raster: A4 `4960×7016`, Letter `5100×6600`, A5 `3500×4958`; 300 dpi से 600 dpi 1-bit PBM.
 - Encoder: `app/src/main/jniLibs/arm64-v8a/libxqx.so` (prebuilt); स्रोत `app/src/main/cpp/xqx/`.
-- DOCX: `word/document.xml` से सादा टेक्स्ट; छवियाँ/जटिल layout शामिल नहीं.
 - Recent: केवल URI, नाम, type और समय `SharedPreferences` में; फ़ाइल कॉपी नहीं होती.
 - NokoPrint का कोई proprietary code, asset, font या pack इस ऐप में नहीं है; सिर्फ़ UI/flow के लिए सामान्य design reference.
 
@@ -75,6 +82,16 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`
+
+मुख्य dependencies:
+
+```kotlin
+implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+implementation("eu.agno3.jcifs:jcifs-ng:2.1.10") {
+    exclude(group = "org.bouncycastle")
+}
+implementation("org.slf4j:slf4j-nop:1.7.36")
+```
 
 ### Code On The Go (Android पर)
 
@@ -93,36 +110,43 @@ sh tools/build-xqx.sh
 
 - सीधा USB मोड सिर्फ़ HP LaserJet M1005 (VID `0x03f0`, PID `0x3b17`) के लिए है; दूसरे XQX मॉडलों के PID जोड़ने होंगे।
 - M1005 USB encoder arm64-only है।
-- Wi-Fi प्रिंटर को PDF समझना आना चाहिए (AirPrint प्रिंटर आम तौर पर समझते हैं); raw 9100 भी PDF ही भेजता है।
-- IPP authentication (username/password) अभी नहीं है; खुले local-network प्रिंटर के लिए बना है।
-- Web print पेज का screenshot-based PDF बनाता है, इसलिए quality स्क्रीन width (~130 dpi A4) तक सीमित है; बहुत लंबे पेज पहले 30 पेज तक.
-- DOCX में सिर्फ़ टेक्स्ट निकाला जाता है; images, table styling और fonts वैसे नहीं रहते.
-- M1005 पर 4×6 पेपर सपोर्टेड नहीं है.
-- PDF passwords/encryption अभी सपोर्टेड नहीं; ऐसी PDF खोलने पर त्रुटि दिखेगी.
+- Raw/LPD/Bluetooth/SMB को PDF भेजा जाता है; उन पर paper size, colour, duplex और scaling का असर प्रिंटर/driver पर निर्भर है। PDF को दोबारा rasterize नहीं किया जाता।
+- SMB printing experimental है। Windows shared printer को सीधे file-write से प्रिंट करना हमेशा संभव नहीं; hot-folder share ज़्यादा भरोसेमंद है।
+- Bluetooth printer को PDF over SPP समझना आना चाहिए; कई सस्ते thermal printers सिर्फ़ ESC/POS या vendor format लेते हैं।
+- IPPS में self-signed certificate वाले प्रिंटर HTTPS पर connect नहीं हो सकते; तब HTTP fallback की कोशिश होती है।
+- IPP authentication सिर्फ़ HTTP Basic है; Digest/NTLM नहीं।
+- Web print screenshot-based PDF बनाता है, इसलिए quality स्क्रीन width (~130 dpi A4) तक सीमित है; बहुत लंबे पेज पहले 30 पेज तक।
+- DOCX/XLSX/PPTX/ODT में सिर्फ़ टेक्स्ट निकाला जाता है; images, table styling और fonts वैसे नहीं रहते।
+- HEIC/HEIF decoding Android 9 (API 28) या नए डिवाइस पर ही उपलब्ध है।
+- M1005 पर 4×6 पेपर सपोर्टेड नहीं है।
 
 ## संरचना
 
 ```
 app/src/main/java/com/fz/print/
-   MainActivity.java          NokoPrint-style होम: printer bar, Documents/Photos/Web, Recent
-   DevicesActivity.java       Wi-Fi discovery, manual IP, saved/USB printer picker
-   PrintActivity.java         प्रीव्यू + NokoPrint-style print settings + print flow
+   MainActivity.java          NokoPrint-style होम: printer bar, Documents/Photos/Web/Clipboard, Recent
+   DevicesActivity.java       discovery, manual IPP/raw/LPD/SMB/BT add, status, saved/USB picker
+   PrintActivity.java         प्रीव्यू + print settings + save-as-PDF + transport dispatch
    WebPrintActivity.java      Web page को locally PDF में बदलना
    BaseActivity.java          साझा USB अनुमति, progress, alerts, header
    Ui.java                    प्रोग्रामेटिक UI helpers/colors
    core/
-     Printer.java             USB/IPP/raw printer model
+     Printer.java             USB/IPP/raw/LPD/SMB/Bluetooth printer model
      PrinterStore.java        saved + selected printer
      PrinterDiscovery.java    NSD/mDNS discovery
-     IppClient.java           IPP/AirPrint client
+     IppClient.java           IPP/AirPrint client, status/ink, Basic auth
      RawPrintClient.java      port 9100 client
-     PrintSettings.java       copies/pages/paper/color/duplex/orientation
-     PageRanges.java          page-range parse/validate
+     LpdPrintClient.java      RFC 1179 LPD client
+     BluetoothPrintClient.java SPP client
+     SmbPrintClient.java      jcifs-ng SMB client
+     PdfTools.java            PDF password unlock + page subset
+     PrintSettings.java       copies/pages/paper/color/duplex/orientation/layout
+     PageRanges.java          page-range parse/validate/select
      RecentStore.java         recent files
      DocumentPrep.java        किसी भी input को PDF में बदलना
-     PageSpec.java            पेपर साइज़
-     PhotoPdfBuilder.java     फ़ोटो से PDF
-     TextPdfBuilder.java      टेक्स्ट/HTML/DOCX से PDF
+     PageSpec.java            पेपर साइज़ (standard + custom)
+     PhotoPdfBuilder.java     फ़ोटो से PDF (grid layout)
+     TextPdfBuilder.java      टेक्स्ट/HTML/DOCX/XLSX/PPTX/ODT से PDF
      M1005Printer.java        PDF → PBM → XQX → USB orchestration
      PdfRaster.java           600 dpi 1-bit PBM और preview bitmaps
      XqxEncoder.java          libxqx.so encoder चलाना
@@ -135,3 +159,5 @@ tools/build-xqx.sh            encoder rebuild script
 ## लाइसेंस
 
 `foo2xqx` GPL-2.0-or-later है। ऐप GPL-2.0-or-later के तहत वितरित करें; `LICENSE-GPL-2.0.txt` और `app/src/main/cpp/xqx/COPYING` देखें।
+
+तीसरी लाइब्रेरी: PDFBox-Android (Apache 2.0), BouncyCastle (MIT-style), jcifs-ng (LGPL-2.1) और SLF4J (MIT)।

@@ -1,5 +1,7 @@
 package com.fz.print.core;
 
+import android.util.Base64;
+
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -29,7 +31,10 @@ public final class IppClient {
     private static final int OP_GET_PRINTER_ATTRIBUTES = 0x000B;
 
     private static final int TAG_OPERATION_ATTRIBUTES = 0x01;
+    private static final int TAG_JOB_ATTRIBUTES = 0x02;
     private static final int TAG_END_OF_ATTRIBUTES = 0x03;
+    private static final int TAG_BEG_COLLECTION = 0x34;
+    private static final int TAG_END_COLLECTION = 0x35;
 
     private static final int TAG_INTEGER = 0x21;
     private static final int TAG_ENUM = 0x23;
@@ -49,7 +54,7 @@ public final class IppClient {
         public final boolean success;
         public final String message;
 
-        PrintResult(boolean success, String message) {
+        public PrintResult(boolean success, String message) {
             this.success = success;
             this.message = message;
         }
@@ -63,9 +68,17 @@ public final class IppClient {
         public final List<String> formats;
         public final List<String> sides;
         public final List<String> colorModes;
+        public final List<String> stateReasons;
+        public final List<String> markerNames;
+        public final List<String> markerLevels;
+        public final List<String> markerColors;
+        public final int queuedJobs;
 
         IppAttributes(String name, String model, int state, String stateMessage,
-                      List<String> formats, List<String> sides, List<String> colorModes) {
+                      List<String> formats, List<String> sides, List<String> colorModes,
+                      List<String> stateReasons, List<String> markerNames,
+                      List<String> markerLevels, List<String> markerColors,
+                      int queuedJobs) {
             this.name = name;
             this.model = model;
             this.state = state;
@@ -73,6 +86,11 @@ public final class IppClient {
             this.formats = formats;
             this.sides = sides;
             this.colorModes = colorModes;
+            this.stateReasons = stateReasons;
+            this.markerNames = markerNames;
+            this.markerLevels = markerLevels;
+            this.markerColors = markerColors;
+            this.queuedJobs = queuedJobs;
         }
 
         public String stateLabel() {
@@ -80,6 +98,36 @@ public final class IppClient {
             if (state == 4) return "Printing";
             if (state == 5) return "Stopped";
             return stateMessage;
+        }
+
+        public String detailStatus() {
+            StringBuilder text = new StringBuilder(stateLabel());
+            if (queuedJobs > 0) {
+                text.append(" · ").append(queuedJobs).append(" queued");
+            }
+            if (!stateReasons.isEmpty()) {
+                String reason = stateReasons.get(0);
+                if (reason != null && !reason.isEmpty() && !"none".equalsIgnoreCase(reason)) {
+                    text.append(" · ").append(reason.replace('-', ' '));
+                }
+            }
+            return text.toString();
+        }
+
+        public String inkSummary() {
+            if (markerLevels.isEmpty()) return "";
+            StringBuilder text = new StringBuilder();
+            for (int index = 0; index < markerLevels.size(); index++) {
+                String level = markerLevels.get(index);
+                int value = intValue(level, -1);
+                if (value < 0) continue;
+                if (text.length() > 0) text.append(", ");
+                String label = index < markerNames.size() && !markerNames.get(index).isEmpty()
+                        ? markerNames.get(index)
+                        : index < markerColors.size() ? markerColors.get(index) : "Ink";
+                text.append(label).append(' ').append(value).append('%');
+            }
+            return text.toString();
         }
 
         public boolean supportsPdf() {
@@ -115,7 +163,8 @@ public final class IppClient {
                 if (!printer.secure) throw secureError;
                 Printer plain = new Printer(printer.id, printer.name, printer.model,
                         printer.host, printer.port, printer.ippPath, false,
-                        printer.rawPort, printer.status, printer.kind);
+                        printer.rawPort, printer.status, printer.kind,
+                        printer.queue, printer.username, printer.password, printer.share);
                 response = post(plain, header, pdf);
             }
             if (response.code < 200 || response.code >= 300) {
@@ -146,7 +195,8 @@ public final class IppClient {
                 if (!printer.secure) throw secureError;
                 Printer plain = new Printer(printer.id, printer.name, printer.model,
                         printer.host, printer.port, printer.ippPath, false,
-                        printer.rawPort, printer.status, printer.kind);
+                        printer.rawPort, printer.status, printer.kind,
+                        printer.queue, printer.username, printer.password, printer.share);
                 response = post(plain, header, null);
             }
             if (response.code < 200 || response.code >= 300) {
@@ -175,7 +225,12 @@ public final class IppClient {
         return new IppAttributes(name, model, state, stateMessage,
                 all(values, "document-format-supported"),
                 all(values, "sides-supported"),
-                all(values, "print-color-mode-supported"));
+                all(values, "print-color-mode-supported"),
+                all(values, "printer-state-reasons"),
+                all(values, "marker-names"),
+                all(values, "marker-levels"),
+                all(values, "marker-colors"),
+                intValue(first(values, "queued-job-count"), 0));
     }
 
     private static byte[] buildPrintHeader(Printer printer, PrintSettings settings,
@@ -193,14 +248,28 @@ public final class IppClient {
         attribute(out, TAG_NAME, "requesting-user-name", "FZ Print");
         attribute(out, TAG_NAME, "job-name", jobName == null ? "FZ Print" : jobName);
         attribute(out, TAG_MIME, "document-format", "application/pdf");
-        attribute(out, TAG_KEYWORD, "print-scaling", "fit");
+
+        out.writeByte(TAG_JOB_ATTRIBUTES);
+        attribute(out, TAG_KEYWORD, "print-scaling", settings.scalingIpp());
         if (settings.copies > 1) {
             attributeInt(out, TAG_INTEGER, "copies", settings.copies);
         }
-        attribute(out, TAG_KEYWORD, "media", settings.paperIpp());
+        if (settings.isCustomPaper()) {
+            mediaCollection(out, settings);
+        } else {
+            attribute(out, TAG_KEYWORD, "media", settings.paperIpp());
+        }
         attribute(out, TAG_KEYWORD, "sides", settings.sidesIpp());
         attribute(out, TAG_KEYWORD, "print-color-mode",
                 settings.color ? "color" : "monochrome");
+        int quality = settings.qualityIpp();
+        if (quality > 0) {
+            attributeInt(out, TAG_ENUM, "print-quality", quality);
+        }
+        String mediaType = settings.mediaTypeIpp();
+        if (!mediaType.isEmpty()) {
+            attribute(out, TAG_KEYWORD, "media-type", mediaType);
+        }
         int orientation = settings.orientationIpp();
         if (orientation > 0) {
             attributeInt(out, TAG_ENUM, "orientation-requested", orientation);
@@ -235,8 +304,9 @@ public final class IppClient {
         attribute(out, TAG_NAME, "requesting-user-name", "FZ Print");
         String[] requested = {
                 "printer-name", "printer-info", "printer-model", "printer-make-and-model",
-                "printer-state", "printer-state-message", "document-format-supported",
-                "sides-supported", "print-color-mode-supported"
+                "printer-state", "printer-state-message", "printer-state-reasons",
+                "document-format-supported", "sides-supported", "print-color-mode-supported",
+                "marker-names", "marker-levels", "marker-colors", "queued-job-count"
         };
         for (String name : requested) {
             attribute(out, TAG_KEYWORD, "requested-attributes", name);
@@ -258,6 +328,22 @@ public final class IppClient {
         data.writeInt(value);
         data.flush();
         attribute(out, tag, name, buffer.toByteArray());
+    }
+
+    /**
+     * IPP collection for a custom paper size. Dimensions are in hundredths of
+     * a millimetre, as required by the PWG media-col attribute.
+     */
+    private static void mediaCollection(DataOutputStream out, PrintSettings settings)
+            throws IOException {
+        attribute(out, TAG_BEG_COLLECTION, "media-col", new byte[0]);
+        attribute(out, TAG_BEG_COLLECTION, "media-size", new byte[0]);
+        attributeInt(out, TAG_INTEGER, "x-dimension",
+                Math.round(settings.customWidthMm * 100f));
+        attributeInt(out, TAG_INTEGER, "y-dimension",
+                Math.round(settings.customHeightMm * 100f));
+        attribute(out, TAG_END_COLLECTION, "", new byte[0]);
+        attribute(out, TAG_END_COLLECTION, "", new byte[0]);
     }
 
     private static void attribute(DataOutputStream out, int tag, String name, byte[] value)
@@ -284,6 +370,12 @@ public final class IppClient {
             connection.setRequestProperty("Content-Type", "application/ipp");
             connection.setRequestProperty("Accept", "application/ipp");
             connection.setRequestProperty("Connection", "close");
+            if (!printer.username.isEmpty() || !printer.password.isEmpty()) {
+                String token = printer.username + ":" + printer.password;
+                connection.setRequestProperty("Authorization", "Basic "
+                        + Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8),
+                        Base64.NO_WRAP));
+            }
             long length = header.length + (file == null ? 0L : file.length());
             connection.setFixedLengthStreamingMode(length);
             OutputStream output = connection.getOutputStream();

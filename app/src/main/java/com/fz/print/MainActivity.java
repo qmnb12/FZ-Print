@@ -2,6 +2,8 @@ package com.fz.print;
 
 import android.app.AlertDialog;
 import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.hardware.usb.UsbDevice;
@@ -43,13 +45,17 @@ public final class MainActivity extends BaseActivity {
     private static final String[] DOCUMENT_TYPES = {
             "application/pdf",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.oasis.opendocument.text",
             "text/plain",
             "text/csv",
             "text/html",
             "text/markdown",
             "application/json",
             "application/xml",
-            "text/xml"
+            "text/xml",
+            "message/rfc822"
     };
 
     private PrinterStore store;
@@ -90,13 +96,16 @@ public final class MainActivity extends BaseActivity {
         body.addView(card);
 
         addHomeRow(card, R.drawable.ic_documents, "Documents",
-                "PDF, Word, text and more", this::pickDocuments);
+                "PDF, Word, Excel, PowerPoint and text", this::pickDocuments);
         card.addView(Ui.divider(this, 84));
         addHomeRow(card, R.drawable.ic_photos, "Photos and images",
-                "JPG, PNG, WebP and BMP", this::pickPhotos);
+                "JPG, PNG, WebP, HEIC and BMP", this::pickPhotos);
         card.addView(Ui.divider(this, 84));
         addHomeRow(card, R.drawable.ic_web, "Web pages",
                 "Print a page from the internet", this::showWebDialog);
+        card.addView(Ui.divider(this, 84));
+        addHomeRow(card, R.drawable.ic_clipboard, "Clipboard",
+                "Print copied text", this::printClipboard);
 
         recentSection = Ui.vertical(this);
         body.addView(recentSection);
@@ -108,7 +117,7 @@ public final class MainActivity extends BaseActivity {
         body.addView(tip);
 
         TextView footer = Ui.text(this,
-                "Wi-Fi or USB · Direct printing · No cloud", 11f, Ui.MUTED, false);
+                "Wi-Fi · USB · Bluetooth · LPD · SMB · No cloud", 11f, Ui.MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         body.addView(footer);
@@ -365,21 +374,46 @@ public final class MainActivity extends BaseActivity {
         dialog.show();
     }
 
+    private void printClipboard() {
+        ClipboardManager manager = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipData clip = manager == null ? null : manager.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) {
+            Toast.makeText(this, "The clipboard is empty.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        CharSequence value = clip.getItemAt(0).coerceToText(this);
+        String text = value == null ? "" : value.toString().trim();
+        if (text.isEmpty()) {
+            Toast.makeText(this, "The clipboard does not contain text.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent print = new Intent(this, PrintActivity.class);
+        print.putExtra(PrintActivity.EXTRA_TEXT, text);
+        print.putExtra(PrintActivity.EXTRA_SUBJECT, "Clipboard");
+        print.putExtra(PrintActivity.EXTRA_NAME, "Clipboard");
+        startActivity(print);
+    }
+
     private void showMenu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
         menu.getMenu().add(0, 1, 0, "Printers");
-        menu.getMenu().add(0, 2, 1, "USB auto-connect");
-        menu.getMenu().add(0, 3, 2, "About");
+        menu.getMenu().add(0, 2, 1, "Print clipboard");
+        menu.getMenu().add(0, 3, 2, "USB auto-connect");
+        menu.getMenu().add(0, 4, 3, "About");
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) {
                 openDevices();
                 return true;
             }
             if (item.getItemId() == 2) {
-                showUsbSettings();
+                printClipboard();
                 return true;
             }
             if (item.getItemId() == 3) {
+                showUsbSettings();
+                return true;
+            }
+            if (item.getItemId() == 4) {
                 showAbout();
                 return true;
             }
@@ -415,9 +449,10 @@ public final class MainActivity extends BaseActivity {
         } catch (Exception ignored) {
         }
         alert("FZ Print " + version,
-                "Direct printing for Wi-Fi (AirPrint/IPP and raw 9100) and the "
-                        + "HP LaserJet M1005 over OTG USB.\n\nDocuments stay on this device. "
-                        + "No account, no cloud and no ads.");
+                "Direct printing for Wi-Fi (AirPrint/IPP, raw 9100 and LPD), "
+                        + "Windows/SMB shares, Bluetooth SPP and the HP LaserJet M1005 over "
+                        + "OTG USB.\n\nDocuments stay on this device. No account, no cloud "
+                        + "and no ads.");
     }
 
     private void openDevices() {

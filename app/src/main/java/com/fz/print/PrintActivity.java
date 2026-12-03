@@ -15,27 +15,38 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.fz.print.core.BluetoothPrintClient;
 import com.fz.print.core.DocumentPrep;
 import com.fz.print.core.IppClient;
+import com.fz.print.core.LpdPrintClient;
 import com.fz.print.core.M1005Printer;
 import com.fz.print.core.M1005Usb;
 import com.fz.print.core.PageRanges;
 import com.fz.print.core.PageSpec;
 import com.fz.print.core.PdfRaster;
+import com.fz.print.core.PdfTools;
 import com.fz.print.core.PrintSettings;
 import com.fz.print.core.Printer;
 import com.fz.print.core.PrinterStore;
 import com.fz.print.core.RawPrintClient;
+import com.fz.print.core.SmbPrintClient;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -57,6 +68,7 @@ public final class PrintActivity extends BaseActivity {
     public static final String EXTRA_SUBJECT = "com.fz.print.SUBJECT";
 
     private static final int REQUEST_DEVICES = 301;
+    private static final int REQUEST_SAVE_PDF = 302;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -65,6 +77,7 @@ public final class PrintActivity extends BaseActivity {
     private PrinterStore store;
     private Printer printer;
     private File pdf;
+    private String pdfPassword;
     private int pageCount;
     private int pageIndex;
     private int loadGeneration;
@@ -95,12 +108,25 @@ public final class PrintActivity extends BaseActivity {
     private TextView orientationValue;
     private TextView darknessValue;
     private TextView renderValue;
+    private TextView qualityValue;
+    private TextView mediaTypeValue;
+    private TextView scalingValue;
+    private TextView marginValue;
+    private TextView photoLayoutValue;
+    private TextView reverseValue;
     private LinearLayout darknessRow;
     private LinearLayout renderRow;
+    private LinearLayout qualityRow;
+    private LinearLayout mediaTypeRow;
+    private LinearLayout scalingRow;
+    private LinearLayout marginRow;
+    private LinearLayout photoLayoutRow;
+    private LinearLayout reverseRow;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        PDFBoxResourceLoader.init(getApplicationContext());
         store = new PrinterStore(this);
         readIntent(getIntent());
         if (uris.isEmpty() && filePath == null && isWebUrl(sharedText)) {
@@ -149,6 +175,12 @@ public final class PrintActivity extends BaseActivity {
                 sharedText = text;
                 sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
             }
+        }
+        // Image/file shares often include a caption in EXTRA_TEXT. The file is
+        // what should be printed, not the caption.
+        if (!uris.isEmpty() || filePath != null) {
+            sharedText = null;
+            sharedSubject = null;
         }
         if (documentName == null || documentName.trim().isEmpty()) {
             if (!uris.isEmpty()) documentName = DocumentPrep.displayName(this, uris.get(0));
@@ -276,7 +308,37 @@ public final class PrintActivity extends BaseActivity {
         printerChip.setBackground(Ui.round(this, 0x33FFFFFF, 12));
         printerChip.setOnClickListener(view -> openDevices());
         bar.addView(printerChip);
+
+        TextView overflow = Ui.text(this, "⋮", 24f, Color.WHITE, true);
+        overflow.setGravity(Gravity.CENTER);
+        overflow.setPadding(dp(10), 0, dp(4), 0);
+        overflow.setContentDescription("More options");
+        overflow.setOnClickListener(this::showHeaderMenu);
+        bar.addView(overflow);
         return bar;
+    }
+
+    private void showHeaderMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 0, "Save as PDF");
+        menu.getMenu().add(0, 2, 1, "Printer status");
+        menu.getMenu().add(0, 3, 2, "Refresh preview");
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) {
+                saveAsPdf();
+                return true;
+            }
+            if (item.getItemId() == 2) {
+                showPrinterStatus();
+                return true;
+            }
+            if (item.getItemId() == 3) {
+                renderPreview();
+                return true;
+            }
+            return false;
+        });
+        menu.show();
     }
 
     private View buildPreviewCard() {
@@ -350,6 +412,31 @@ public final class PrintActivity extends BaseActivity {
         duplexValue = addSettingRow(card, "Double-sided", this::showDuplexDialog);
         orientationValue = addSettingRow(card, "Orientation", this::showOrientationDialog);
 
+        SettingRow quality = addSettingRowWithRow(card, "Quality", this::showQualityDialog);
+        qualityRow = quality.row;
+        qualityValue = quality.value;
+
+        SettingRow mediaType = addSettingRowWithRow(card, "Media type", this::showMediaTypeDialog);
+        mediaTypeRow = mediaType.row;
+        mediaTypeValue = mediaType.value;
+
+        SettingRow scaling = addSettingRowWithRow(card, "Scaling", this::showScalingDialog);
+        scalingRow = scaling.row;
+        scalingValue = scaling.value;
+
+        SettingRow margin = addSettingRowWithRow(card, "Margins", this::showMarginDialog);
+        marginRow = margin.row;
+        marginValue = margin.value;
+
+        SettingRow photoLayout = addSettingRowWithRow(card, "Photo layout",
+                this::showPhotoLayoutDialog);
+        photoLayoutRow = photoLayout.row;
+        photoLayoutValue = photoLayout.value;
+
+        SettingRow reverse = addSettingRowWithRow(card, "Reverse order", this::showReverseDialog);
+        reverseRow = reverse.row;
+        reverseValue = reverse.value;
+
         SettingRow darkness = addSettingRowWithRow(card, "USB darkness",
                 this::showDarknessDialog);
         darknessRow = darkness.row;
@@ -393,11 +480,22 @@ public final class PrintActivity extends BaseActivity {
         bar.setBackgroundColor(Color.WHITE);
         bar.setPadding(dp(14), dp(10), dp(14), dp(12));
 
+        LinearLayout actions = Ui.row(this);
+        Button save = Ui.button(this, "Save PDF", false);
+        save.setOnClickListener(view -> saveAsPdf());
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        saveParams.rightMargin = dp(8);
+        actions.addView(save, saveParams);
+
         printButton = Ui.button(this, "Print", true);
         printButton.setOnClickListener(view -> printNow());
-        bar.addView(printButton);
+        actions.addView(printButton, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
+        bar.addView(actions);
 
-        TextView note = Ui.text(this, "Wi-Fi or USB · Direct · No cloud", 11f, Ui.MUTED, false);
+        TextView note = Ui.text(this, "Wi-Fi, USB, Bluetooth, LPD or SMB · Direct · No cloud",
+                11f, Ui.MUTED, false);
         note.setGravity(Gravity.CENTER);
         note.setPadding(0, dp(8), 0, 0);
         bar.addView(note);
@@ -410,7 +508,6 @@ public final class PrintActivity extends BaseActivity {
         updatePrintButton();
         previewStatus.setText("Preparing document…");
         previewStatus.setVisibility(View.VISIBLE);
-        final PageSpec page = settings.paper();
 
         executor.execute(() -> {
             try {
@@ -419,21 +516,50 @@ public final class PrintActivity extends BaseActivity {
                     file = new File(filePath);
                     if (!file.exists()) throw new IllegalStateException("The print file is missing.");
                 } else if (sharedText != null) {
-                    file = DocumentPrep.prepareText(this, sharedText, sharedSubject, page);
+                    file = DocumentPrep.prepareText(this, sharedText, sharedSubject, settings);
                 } else {
-                    file = DocumentPrep.prepare(this, uris, documentName, typeHint, page);
+                    file = DocumentPrep.prepare(this, uris, documentName, typeHint, settings);
                 }
-                int count = PdfRaster.pageCount(file);
+                int count;
+                try {
+                    count = PdfRaster.pageCount(file);
+                } catch (Throwable openError) {
+                    // PdfRenderer reports encrypted documents in different
+                    // ways across Android versions. Let PDFBox inspect the
+                    // file whenever rendering fails; if it is encrypted we
+                    // ask for the password, otherwise keep the original
+                    // error.
+                    File unlocked;
+                    try {
+                        unlocked = PdfTools.unlock(file,
+                                pdfPassword == null ? "" : pdfPassword, getCacheDir());
+                    } catch (PdfTools.PasswordRequiredException passwordError) {
+                        throw passwordError;
+                    } catch (Throwable notEncrypted) {
+                        throw openError;
+                    }
+                    if (unlocked == file) throw openError;
+                    file = unlocked;
+                    count = PdfRaster.pageCount(file);
+                }
+                final File ready = file;
+                final int pageTotal = count;
                 if (count < 1) throw new IllegalStateException("The document has no printable pages.");
                 runOnUiThread(() -> {
                     if (generation != loadGeneration || isFinishing() || isDestroyed()) return;
-                    pdf = file;
-                    pageCount = count;
+                    pdf = ready;
+                    pageCount = pageTotal;
                     if (pageIndex >= pageCount) pageIndex = pageCount - 1;
                     prepared = true;
                     updatePageLabel();
                     updatePrintButton();
                     renderPreview();
+                });
+            } catch (PdfTools.PasswordRequiredException passwordError) {
+                runOnUiThread(() -> {
+                    if (generation != loadGeneration || isFinishing() || isDestroyed()) return;
+                    previewStatus.setText("Password-protected PDF");
+                    showPasswordDialog();
                 });
             } catch (Throwable error) {
                 runOnUiThread(() -> {
@@ -443,6 +569,32 @@ public final class PrintActivity extends BaseActivity {
                 });
             }
         });
+    }
+
+    private void showPasswordDialog() {
+        EditText input = dialogInput("PDF password", pdfPassword == null ? "" : pdfPassword);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("PDF password")
+                .setMessage(pdfPassword == null || pdfPassword.isEmpty()
+                        ? "This PDF is encrypted. Enter its password to print it."
+                        : "That password did not work. Try again.")
+                .setView(input)
+                .setNegativeButton("Cancel", (ignored, which) -> finish())
+                .setPositiveButton("Unlock", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
+                    String value = input.getText().toString();
+                    if (value.isEmpty()) {
+                        input.setError("Enter the PDF password");
+                        return;
+                    }
+                    pdfPassword = value;
+                    dialog.dismiss();
+                    loadDocument();
+                }));
+        dialog.show();
     }
 
     private void renderPreview() {
@@ -506,17 +658,31 @@ public final class PrintActivity extends BaseActivity {
     private void refreshSettings() {
         if (copiesValue == null) return;
         boolean usb = printer != null && printer.isUsb();
+        boolean ipp = printer != null && printer.isIpp();
+        boolean photo = looksLikePhoto();
+        boolean generated = !isPdfSource();
         copiesValue.setText(settings.copiesLabel());
         pagesValue.setText(settings.pagesLabel());
         paperValue.setText(settings.paperLabel());
         colorValue.setText(usb ? "Grayscale" : settings.colorLabel());
         duplexValue.setText(usb ? "Off" : settings.duplexLabel());
         orientationValue.setText(settings.orientationLabel());
+        qualityValue.setText(settings.qualityLabel());
+        mediaTypeValue.setText(settings.mediaTypeLabel());
+        scalingValue.setText(settings.scalingLabel());
+        marginValue.setText(settings.marginLabel());
+        photoLayoutValue.setText(settings.photoLayoutLabel());
+        reverseValue.setText(settings.reverseLabel());
         darknessValue.setText(settings.darkness + "%");
         renderValue.setText(settings.dither ? "Photo" : "Normal");
-        int visibility = usb ? View.VISIBLE : View.GONE;
-        darknessRow.setVisibility(visibility);
-        renderRow.setVisibility(visibility);
+        darknessRow.setVisibility(usb ? View.VISIBLE : View.GONE);
+        renderRow.setVisibility(usb ? View.VISIBLE : View.GONE);
+        qualityRow.setVisibility(ipp ? View.VISIBLE : View.GONE);
+        mediaTypeRow.setVisibility(ipp ? View.VISIBLE : View.GONE);
+        scalingRow.setVisibility(ipp || photo ? View.VISIBLE : View.GONE);
+        marginRow.setVisibility(generated ? View.VISIBLE : View.GONE);
+        photoLayoutRow.setVisibility(photo ? View.VISIBLE : View.GONE);
+        reverseRow.setVisibility(isPdfSource() ? View.VISIBLE : View.GONE);
     }
 
     private void openDevices() {
@@ -529,18 +695,61 @@ public final class PrintActivity extends BaseActivity {
         if (requestCode == REQUEST_DEVICES) {
             refreshPrinter();
             renderPreview();
+            return;
+        }
+        if (requestCode == REQUEST_SAVE_PDF) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                savePdfTo(data.getData());
+            }
         }
     }
 
     private void showCopiesDialog() {
-        String[] labels = new String[10];
-        for (int index = 0; index < labels.length; index++) {
+        String[] labels = new String[11];
+        for (int index = 0; index < 10; index++) {
             labels[index] = index == 0 ? "1 copy" : (index + 1) + " copies";
         }
-        choose("Copies", labels, Math.max(0, Math.min(9, settings.copies - 1)), which -> {
+        labels[10] = "Custom…";
+        int selected = settings.copies >= 1 && settings.copies <= 10
+                ? settings.copies - 1 : 10;
+        choose("Copies", labels, selected, which -> {
+            if (which == 10) {
+                showCustomCopiesDialog();
+                return;
+            }
             settings.copies = which + 1;
             refreshSettings();
         });
+    }
+
+    private void showCustomCopiesDialog() {
+        EditText input = dialogInput("1–99", String.valueOf(settings.copies));
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Copies")
+                .setMessage("Enter a number from 1 to 99.")
+                .setView(input)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("OK", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
+                    int value;
+                    try {
+                        value = Integer.parseInt(input.getText().toString().trim());
+                    } catch (Exception error) {
+                        input.setError("Enter a number from 1 to 99");
+                        return;
+                    }
+                    if (value < 1 || value > 99) {
+                        input.setError("Enter a number from 1 to 99");
+                        return;
+                    }
+                    settings.copies = value;
+                    dialog.dismiss();
+                    refreshSettings();
+                }));
+        dialog.show();
     }
 
     private void showPagesDialog() {
@@ -575,18 +784,98 @@ public final class PrintActivity extends BaseActivity {
     }
 
     private void showPaperDialog() {
-        String[] labels = {"A4", "Letter", "A5", "4 × 6 in"};
-        String[] keys = {"a4", "letter", "a5", "4x6"};
+        boolean usb = printer != null && printer.isUsb();
+        final String[] keys;
+        final String[] labels;
+        if (usb) {
+            keys = new String[]{"a4", "letter", "a5"};
+            labels = new String[]{"A4", "Letter", "A5"};
+        } else {
+            keys = new String[]{"a4", "letter", "legal", "a5", "a6", "b5", "4x6", "custom"};
+            labels = new String[]{"A4", "Letter", "Legal", "A5", "A6", "B5", "4 × 6 in",
+                    "Custom size…"};
+        }
         int selected = 0;
         for (int index = 0; index < keys.length; index++) {
             if (keys[index].equals(settings.paperKey)) selected = index;
         }
         choose("Paper size", labels, selected, which -> {
+            if ("custom".equals(keys[which])) {
+                showCustomPaperDialog();
+                return;
+            }
             settings.paperKey = keys[which];
             refreshSettings();
             if (isPdfSource()) renderPreview();
             else loadDocument();
         });
+    }
+
+    private void showCustomPaperDialog() {
+        LinearLayout panel = Ui.vertical(this);
+        int pad = dp(20);
+        panel.setPadding(pad, dp(4), pad, 0);
+        EditText width = input("Width in mm", settings.customWidthMm > 0
+                ? String.valueOf(Math.round(settings.customWidthMm)) : "210");
+        EditText height = input("Height in mm", settings.customHeightMm > 0
+                ? String.valueOf(Math.round(settings.customHeightMm)) : "297");
+        panel.addView(Ui.label(this, "Width (mm)"));
+        panel.addView(width);
+        panel.addView(Ui.label(this, "Height (mm)"));
+        panel.addView(height);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Custom paper size")
+                .setView(panel)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("OK", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
+                    float widthMm = parseFloat(width.getText().toString(), 0f);
+                    float heightMm = parseFloat(height.getText().toString(), 0f);
+                    if (widthMm < 25f || widthMm > 500f) {
+                        width.setError("Enter 25 to 500 mm");
+                        return;
+                    }
+                    if (heightMm < 25f || heightMm > 500f) {
+                        height.setError("Enter 25 to 500 mm");
+                        return;
+                    }
+                    settings.customWidthMm = widthMm;
+                    settings.customHeightMm = heightMm;
+                    settings.paperKey = "custom";
+                    dialog.dismiss();
+                    refreshSettings();
+                    if (isPdfSource()) renderPreview();
+                    else loadDocument();
+                }));
+        dialog.show();
+    }
+
+    private EditText input(String hint, String value) {
+        EditText field = new EditText(this);
+        field.setHint(hint);
+        field.setText(value);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        field.setTextSize(15f);
+        field.setPadding(dp(12), dp(9), dp(12), dp(9));
+        field.setBackground(Ui.roundStroke(this, Color.WHITE, Ui.LINE, 10));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(5);
+        params.bottomMargin = dp(10);
+        field.setLayoutParams(params);
+        return field;
+    }
+
+    private float parseFloat(String value, float fallback) {
+        try {
+            return Float.parseFloat(value.trim());
+        } catch (Exception ignored) {
+            return fallback;
+        }
     }
 
     private void showColorDialog() {
@@ -621,6 +910,86 @@ public final class PrintActivity extends BaseActivity {
                     refreshSettings();
                     if (isPdfSource()) renderPreview();
                     else loadDocument();
+                });
+    }
+
+    private void showQualityDialog() {
+        choose("Print quality", new String[]{"Auto", "Draft", "Normal", "High"},
+                settings.quality, which -> {
+                    settings.quality = which;
+                    refreshSettings();
+                });
+    }
+
+    private void showMediaTypeDialog() {
+        choose("Media type", new String[]{"Auto", "Plain paper", "Photo paper",
+                        "Labels", "Envelope", "Cardstock"},
+                mediaTypeIndex(), which -> {
+                    settings.mediaType = mediaTypeKey(which);
+                    refreshSettings();
+                });
+    }
+
+    private int mediaTypeIndex() {
+        String[] keys = {"auto", "plain", "photo", "labels", "envelope", "cardstock"};
+        for (int index = 0; index < keys.length; index++) {
+            if (keys[index].equals(settings.mediaType)) return index;
+        }
+        return 0;
+    }
+
+    private String mediaTypeKey(int index) {
+        String[] keys = {"auto", "plain", "photo", "labels", "envelope", "cardstock"};
+        return keys[Math.max(0, Math.min(keys.length - 1, index))];
+    }
+
+    private void showScalingDialog() {
+        choose("Scaling", new String[]{"Fit to page", "Fill page", "Actual size"},
+                settings.scaling, which -> {
+                    settings.scaling = which;
+                    refreshSettings();
+                    if (looksLikePhoto()) loadDocument();
+                });
+    }
+
+    private void showMarginDialog() {
+        String[] labels = {"None", "5 mm", "10 mm", "15 mm", "20 mm"};
+        int[] values = {0, 5, 10, 15, 20};
+        int selected = 2;
+        for (int index = 0; index < values.length; index++) {
+            if (values[index] == settings.marginMm) selected = index;
+        }
+        choose("Margins", labels, selected, which -> {
+            settings.marginMm = values[which];
+            refreshSettings();
+            loadDocument();
+        });
+    }
+
+    private void showPhotoLayoutDialog() {
+        choose("Photos per page", new String[]{"1 per page", "2 per page",
+                        "4 per page", "6 per page", "9 per page"},
+                photoLayoutIndex(), which -> {
+                    String[] keys = {"1", "2", "4", "6", "9"};
+                    settings.photoLayout = keys[which];
+                    refreshSettings();
+                    loadDocument();
+                });
+    }
+
+    private int photoLayoutIndex() {
+        String[] keys = {"1", "2", "4", "6", "9"};
+        for (int index = 0; index < keys.length; index++) {
+            if (keys[index].equals(settings.photoLayout)) return index;
+        }
+        return 0;
+    }
+
+    private void showReverseDialog() {
+        choose("Reverse page order", new String[]{"Off", "On"},
+                settings.reverse ? 1 : 0, which -> {
+                    settings.reverse = which == 1;
+                    refreshSettings();
                 });
     }
 
@@ -667,7 +1036,8 @@ public final class PrintActivity extends BaseActivity {
             return;
         }
         if (printer.isUsb()) {
-            if ("4x6".equals(settings.paperKey)) {
+            if (!"a4".equals(settings.paperKey) && !"letter".equals(settings.paperKey)
+                    && !"a5".equals(settings.paperKey)) {
                 alert("Paper", "The M1005 supports A4, Letter and A5.");
                 return;
             }
@@ -680,25 +1050,32 @@ public final class PrintActivity extends BaseActivity {
             requestUsbPermission(device, this::printUsb);
             return;
         }
-        if (printer.isRaw() && !settings.pages.trim().isEmpty()) {
-            alert("Pages", "A direct socket printer prints all pages.");
-            return;
-        }
         printNetwork(printer);
     }
 
     private void printUsb() {
+        File file = pdf;
+        List<int[]> ranges = PageRanges.parse(settings.pages);
+        if (settings.reverse) {
+            try {
+                file = PdfTools.subset(pdf, settings.pages, true, getCacheDir());
+                ranges = null;
+            } catch (Throwable error) {
+                resultDialog(false, message(error));
+                return;
+            }
+        }
         showProgress("Preparing M1005 job…");
-        final File file = pdf;
+        final File source = file;
         final PageSpec page = settings.paper();
         final int copies = settings.copies;
         final boolean dither = settings.dither;
         final int darkness = settings.darkness;
-        final List<int[]> ranges = PageRanges.parse(settings.pages);
+        final List<int[]> selected = ranges;
         new Thread(() -> {
             try {
-                M1005Printer.printPdf(PrintActivity.this, file, page, copies, dither, darkness,
-                        ranges,
+                M1005Printer.printPdf(PrintActivity.this, source, page, copies, dither, darkness,
+                        selected,
                         (text, percent) -> runOnUiThread(
                                 () -> progressMessage(text + " " + percent + "%")));
                 runOnUiThread(() -> {
@@ -717,14 +1094,167 @@ public final class PrintActivity extends BaseActivity {
     private void printNetwork(final Printer target) {
         showProgress("Sending to " + target.displayName() + "…");
         executor.execute(() -> {
-            IppClient.PrintResult result = target.isIpp()
-                    ? IppClient.print(target, pdf, settings, documentName)
-                    : RawPrintClient.print(target, pdf, settings.copies);
+            IppClient.PrintResult result;
+            try {
+                File send = pdf;
+                PrintSettings sendSettings = settings;
+                if (target.isIpp()) {
+                    if (settings.reverse) {
+                        send = PdfTools.subset(pdf, settings.pages, true, getCacheDir());
+                        sendSettings = settings.copy();
+                        sendSettings.pages = "";
+                    }
+                    result = IppClient.print(target, send, sendSettings, documentName);
+                } else {
+                    if (!settings.pages.trim().isEmpty() || settings.reverse) {
+                        send = PdfTools.subset(pdf, settings.pages, settings.reverse,
+                                getCacheDir());
+                    }
+                    if (target.isRaw()) {
+                        result = RawPrintClient.print(target, send, settings.copies);
+                    } else if (target.isLpd()) {
+                        result = LpdPrintClient.print(target, send, settings, documentName);
+                    } else if (target.isBluetooth()) {
+                        result = BluetoothPrintClient.print(target, send, settings.copies);
+                    } else if (target.isSmb()) {
+                        result = SmbPrintClient.print(target, send, settings.copies);
+                    } else {
+                        result = new IppClient.PrintResult(false, "Unsupported printer type.");
+                    }
+                }
+            } catch (Throwable error) {
+                result = new IppClient.PrintResult(false, message(error));
+            }
+            final IppClient.PrintResult done = result;
             runOnUiThread(() -> {
                 hideProgress();
-                resultDialog(result.success, result.message);
+                resultDialog(done.success, done.message);
             });
         });
+    }
+
+    private void saveAsPdf() {
+        if (!prepared || pdf == null) {
+            Toast.makeText(this, "The document is still being prepared.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String error = PageRanges.validate(settings.pages, pageCount);
+        if (error != null) {
+            alert("Pages", error);
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/pdf");
+        intent.putExtra(Intent.EXTRA_TITLE, safeFileName(documentName) + ".pdf");
+        try {
+            startActivityForResult(intent, REQUEST_SAVE_PDF);
+        } catch (Exception failure) {
+            alert("Save as PDF", "No file manager is available to save the PDF.");
+        }
+    }
+
+    private void savePdfTo(Uri target) {
+        showProgress("Saving PDF…");
+        executor.execute(() -> {
+            try {
+                File source = pdf;
+                if (!settings.pages.trim().isEmpty() || settings.reverse) {
+                    source = PdfTools.subset(pdf, settings.pages, settings.reverse,
+                            getCacheDir());
+                }
+                OutputStream output = getContentResolver().openOutputStream(target);
+                if (output == null) throw new IllegalStateException("Could not open the target file.");
+                try (FileInputStream input = new FileInputStream(source)) {
+                    byte[] buffer = new byte[32 * 1024];
+                    int read;
+                    while ((read = input.read(buffer)) > 0) {
+                        output.write(buffer, 0, read);
+                    }
+                    output.flush();
+                } finally {
+                    output.close();
+                }
+                runOnUiThread(() -> {
+                    hideProgress();
+                    Toast.makeText(this, "PDF saved.", Toast.LENGTH_LONG).show();
+                });
+            } catch (Throwable error) {
+                runOnUiThread(() -> {
+                    hideProgress();
+                    alert("Could not save PDF", message(error));
+                });
+            }
+        });
+    }
+
+    private void showPrinterStatus() {
+        final Printer target = store.selected();
+        if (target == null) {
+            alert("Printer status", "Choose a printer first.");
+            return;
+        }
+        if (!target.isIpp()) {
+            alert(target.displayName(), statusText(target));
+            return;
+        }
+        showProgress("Checking " + target.displayName() + "…");
+        executor.execute(() -> {
+            IppClient.QueryResult result = IppClient.query(target);
+            runOnUiThread(() -> {
+                hideProgress();
+                if (result.attributes == null) {
+                    alert("Printer status", result.error == null
+                            ? "The printer did not answer." : result.error);
+                    return;
+                }
+                IppClient.IppAttributes attributes = result.attributes;
+                StringBuilder text = new StringBuilder();
+                if (!attributes.model.isEmpty()) {
+                    text.append(attributes.model).append("\n");
+                }
+                text.append("State: ").append(attributes.detailStatus());
+                String ink = attributes.inkSummary();
+                if (!ink.isEmpty()) text.append("\nInk: ").append(ink);
+                if (!attributes.supportsPdf()) {
+                    text.append("\nWarning: this printer does not advertise PDF support.");
+                }
+                text.append("\n").append(target.host).append(':').append(target.port)
+                        .append(target.ippPath);
+                alert(target.displayName(), text.toString());
+            });
+        });
+    }
+
+    private String statusText(Printer target) {
+        if (target.isUsb()) {
+            UsbDevice device = M1005Usb.find(this);
+            if (device == null) return "USB printer is not connected.";
+            return hasUsbPermission(device)
+                    ? "USB connected and ready."
+                    : "USB connected; permission is needed before printing.";
+        }
+        if (target.isLpd()) {
+            return "LPD queue " + target.queue + "\n" + target.host + ':' + target.port;
+        }
+        if (target.isBluetooth()) {
+            return "Bluetooth address " + target.host
+                    + "\nStatus is provided by the printer, not by Android.";
+        }
+        if (target.isSmb()) {
+            return "Windows share " + target.smbUri()
+                    + "\nSMB status is not available without a printer driver.";
+        }
+        return "Direct socket " + target.host + ':' + target.port;
+    }
+
+    private String safeFileName(String value) {
+        String name = value == null || value.trim().isEmpty() ? "FZ Print" : value.trim();
+        name = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        if (name.toLowerCase().endsWith(".pdf")) {
+            name = name.substring(0, name.length() - 4);
+        }
+        return name;
     }
 
     private void resultDialog(boolean success, String message) {
