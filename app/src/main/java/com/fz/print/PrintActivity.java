@@ -1,6 +1,7 @@
 package com.fz.print;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -84,6 +85,7 @@ public final class PrintActivity extends BaseActivity {
     private int previewGeneration;
     private boolean prepared;
     private Bitmap previewBitmap;
+    private Bitmap zoomBitmap;
 
     private String documentName = "Document";
     private String typeHint = "";
@@ -94,7 +96,12 @@ public final class PrintActivity extends BaseActivity {
 
     private TextView printerChip;
     private ImageView preview;
+    private FrameLayout previewStage;
+    private FrameLayout pageFrame;
     private TextView previewStatus;
+    private TextView previewPaperChip;
+    private TextView previewModeChip;
+    private TextView previewZoomHint;
     private TextView pageLabel;
     private TextView previousPage;
     private TextView nextPage;
@@ -106,22 +113,23 @@ public final class PrintActivity extends BaseActivity {
     private TextView colorValue;
     private TextView duplexValue;
     private TextView orientationValue;
-    private TextView darknessValue;
-    private TextView renderValue;
     private TextView qualityValue;
     private TextView mediaTypeValue;
     private TextView scalingValue;
     private TextView marginValue;
     private TextView photoLayoutValue;
     private TextView reverseValue;
-    private LinearLayout darknessRow;
-    private LinearLayout renderRow;
-    private LinearLayout qualityRow;
-    private LinearLayout mediaTypeRow;
-    private LinearLayout scalingRow;
-    private LinearLayout marginRow;
-    private LinearLayout photoLayoutRow;
-    private LinearLayout reverseRow;
+    private SettingRow colorSetting;
+    private SettingRow duplexSetting;
+    private SettingRow qualitySetting;
+    private SettingRow mediaTypeSetting;
+    private SettingRow scalingSetting;
+    private SettingRow marginSetting;
+    private SettingRow photoLayoutSetting;
+    private SettingRow reverseSetting;
+    private final ArrayList<SettingRow> advancedRows = new ArrayList<>();
+    private boolean advancedOpen;
+    private ImageView advancedChevron;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -342,25 +350,187 @@ public final class PrintActivity extends BaseActivity {
     }
 
     private View buildPreviewCard() {
-        FrameLayout card = new FrameLayout(this);
+        LinearLayout card = Ui.vertical(this);
         card.setBackground(Ui.roundStroke(this, Color.WHITE, Ui.LINE, 16));
         card.setClipToOutline(true);
         card.setElevation(dp(2));
+        card.setPadding(dp(12), dp(10), dp(12), dp(12));
+
+        LinearLayout header = Ui.row(this);
+        TextView heading = Ui.text(this, "PREVIEW", 11f, Ui.MUTED, true);
+        heading.setLetterSpacing(0.09f);
+        header.addView(heading, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        previewPaperChip = Ui.text(this, "A4", 11f, Ui.ACCENT, true);
+        previewPaperChip.setSingleLine(true);
+        previewPaperChip.setEllipsize(TextUtils.TruncateAt.END);
+        previewPaperChip.setPadding(dp(8), dp(4), dp(8), dp(4));
+        previewPaperChip.setBackground(Ui.clickable(this, Ui.SOFT, 8));
+        previewPaperChip.setOnClickListener(view -> showPaperDialog());
+        previewPaperChip.setContentDescription("Change paper size");
+        header.addView(previewPaperChip);
+        card.addView(header);
+
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        int stageHeight = Math.min(dp(440), Math.round(screenHeight * 0.52f));
+
+        previewStage = new FrameLayout(this);
+        previewStage.setBackground(Ui.round(this, 0xFFEDF1F4, 12));
+        previewStage.setClipToOutline(true);
+        previewStage.setClickable(true);
+        previewStage.setOnClickListener(view -> openZoom());
+        LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, stageHeight);
+        stageParams.topMargin = dp(9);
+        card.addView(previewStage, stageParams);
+
+        pageFrame = new FrameLayout(this);
+        pageFrame.setBackgroundColor(Color.WHITE);
+        pageFrame.setElevation(dp(4));
+        pageFrame.setClickable(true);
+        pageFrame.setOnClickListener(view -> openZoom());
+        previewStage.addView(pageFrame, new FrameLayout.LayoutParams(
+                dp(210), dp(290), Gravity.CENTER));
 
         preview = new ImageView(this);
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int pad = dp(10);
-        preview.setPadding(pad, pad, pad, pad);
-        card.addView(preview, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(360)));
+        pageFrame.addView(preview, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         previewStatus = Ui.body(this, "Preparing document…");
         previewStatus.setTextColor(Ui.MUTED);
         previewStatus.setGravity(Gravity.CENTER);
-        previewStatus.setPadding(dp(16), 0, dp(16), 0);
-        card.addView(previewStatus, new FrameLayout.LayoutParams(
+        previewStatus.setPadding(dp(16), dp(10), dp(16), dp(10));
+        previewStatus.setBackground(Ui.round(this, 0xF2FFFFFF, 10));
+        previewStage.addView(previewStatus, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        previewZoomHint = Ui.text(this, "Tap to zoom", 11f, Ui.ACCENT, true);
+        previewZoomHint.setPadding(dp(9), dp(5), dp(9), dp(5));
+        previewZoomHint.setBackground(Ui.round(this, 0xE6FFFFFF, 9));
+        previewZoomHint.setVisibility(View.GONE);
+        FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.END);
+        hintParams.setMargins(dp(8), dp(8), dp(8), dp(8));
+        previewStage.addView(previewZoomHint, hintParams);
+
+        LinearLayout footer = Ui.row(this);
+        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        footerParams.topMargin = dp(8);
+        card.addView(footer, footerParams);
+        previewModeChip = Ui.text(this, "Grayscale preview", 11.5f, Ui.MUTED, false);
+        footer.addView(previewModeChip, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView dpi = Ui.text(this, "600 dpi print", 11f, Ui.MUTED, false);
+        footer.addView(dpi);
+
+        previewStage.addOnLayoutChangeListener((view, left, top, right, bottom,
+                                                oldLeft, oldTop, oldRight, oldBottom) ->
+                updatePreviewFrame());
         return card;
+    }
+
+    private void updatePreviewFrame() {
+        if (previewStage == null || pageFrame == null) return;
+        int stageWidth = previewStage.getWidth();
+        int stageHeight = previewStage.getHeight();
+        if (stageWidth <= 0 || stageHeight <= 0) return;
+
+        PageSpec spec = settings.paper();
+        float paperWidthMm = spec.widthPt * 25.4f / 72f;
+        float paperHeightMm = spec.heightPt * 25.4f / 72f;
+        int availableWidth = Math.max(1, stageWidth - dp(22));
+        int availableHeight = Math.max(1, stageHeight - dp(22));
+
+        // Keep the paper sizes visually comparable: A5 is smaller than A4,
+        // Letter is a little wider, 4x6 is much smaller. The scale is capped
+        // so every size still fits inside the preview stage.
+        float scale = Math.min(availableWidth / 210f, availableHeight / 297f);
+        scale = Math.min(scale, availableWidth / Math.max(1f, paperWidthMm));
+        scale = Math.min(scale, availableHeight / Math.max(1f, paperHeightMm));
+        int width = Math.max(1, Math.round(paperWidthMm * scale));
+        int height = Math.max(1, Math.round(paperHeightMm * scale));
+
+        if (width < dp(70) || height < dp(70)) {
+            float bump = Math.max(dp(70) / (float) width, dp(70) / (float) height);
+            width = Math.round(width * bump);
+            height = Math.round(height * bump);
+        }
+
+        ViewGroup.LayoutParams current = pageFrame.getLayoutParams();
+        if (current != null && current.width == width && current.height == height) return;
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                width, height, Gravity.CENTER);
+        pageFrame.setLayoutParams(params);
+    }
+
+    private String paperSummary(PageSpec spec) {
+        String label = settings.paperLabel();
+        if (settings.isCustomPaper()) return label;
+        int widthMm = Math.round(spec.widthPt * 25.4f / 72f);
+        int heightMm = Math.round(spec.heightPt * 25.4f / 72f);
+        return label + " · " + widthMm + " × " + heightMm + " mm";
+    }
+
+    private void openZoom() {
+        if (previewBitmap == null) {
+            Toast.makeText(this, "Preview is still rendering.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Dialog dialog = new Dialog(this,
+                android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+
+        zoomBitmap = previewBitmap;
+        ZoomImageView zoom = new ZoomImageView(this);
+        zoom.setBackgroundColor(Color.BLACK);
+        zoom.setImageBitmap(zoomBitmap);
+        root.addView(zoom, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout top = Ui.row(this);
+        top.setPadding(dp(8), dp(10), dp(8), dp(10));
+        top.setBackgroundColor(0x99000000);
+        TextView close = Ui.text(this, "✕", 24f, Color.WHITE, false);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(dp(10), dp(2), dp(10), dp(2));
+        close.setOnClickListener(view -> dialog.dismiss());
+        top.addView(close);
+        TextView title = Ui.text(this, "Page " + (pageIndex + 1) + " / " + pageCount,
+                14f, Color.WHITE, true);
+        title.setGravity(Gravity.CENTER);
+        top.addView(title, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView fit = Ui.text(this, "Fit", 13f, Color.WHITE, true);
+        fit.setPadding(dp(12), dp(6), dp(12), dp(6));
+        fit.setBackground(Ui.round(this, 0x33FFFFFF, 9));
+        fit.setOnClickListener(view -> zoom.reset());
+        top.addView(fit);
+        root.addView(top, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP));
+
+        TextView hint = Ui.text(this, "Pinch to zoom · drag to move · double-tap to reset",
+                11f, 0xCCFFFFFF, false);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(dp(12), dp(7), dp(12), dp(7));
+        hint.setBackground(Ui.round(this, 0x66000000, 9));
+        FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        hintParams.bottomMargin = dp(18);
+        root.addView(hint, hintParams);
+
+        dialog.setContentView(root);
+        dialog.setOnDismissListener(ignored -> {
+            zoom.setImageBitmap(null);
+            if (zoomBitmap != null && zoomBitmap != previewBitmap) zoomBitmap.recycle();
+            zoomBitmap = null;
+        });
+        dialog.show();
     }
 
     private View buildPageBar() {
@@ -408,44 +578,81 @@ public final class PrintActivity extends BaseActivity {
         copiesValue = addSettingRow(card, "Copies", this::showCopiesDialog);
         pagesValue = addSettingRow(card, "Pages", this::showPagesDialog);
         paperValue = addSettingRow(card, "Paper size", this::showPaperDialog);
-        colorValue = addSettingRow(card, "Color", this::showColorDialog);
-        duplexValue = addSettingRow(card, "Double-sided", this::showDuplexDialog);
+
+        colorSetting = addSettingRowWithRow(card, "Color", this::showColorDialog);
+        colorValue = colorSetting.value;
+
+        duplexSetting = addSettingRowWithRow(card, "Double-sided", this::showDuplexDialog);
+        duplexValue = duplexSetting.value;
+
         orientationValue = addSettingRow(card, "Orientation", this::showOrientationDialog);
 
-        SettingRow quality = addSettingRowWithRow(card, "Quality", this::showQualityDialog);
-        qualityRow = quality.row;
-        qualityValue = quality.value;
+        addAdvancedToggle(card);
 
-        SettingRow mediaType = addSettingRowWithRow(card, "Media type", this::showMediaTypeDialog);
-        mediaTypeRow = mediaType.row;
-        mediaTypeValue = mediaType.value;
+        qualitySetting = addSettingRowWithRow(card, "Quality",
+                this::showQualityDialog, true);
+        qualityValue = qualitySetting.value;
 
-        SettingRow scaling = addSettingRowWithRow(card, "Scaling", this::showScalingDialog);
-        scalingRow = scaling.row;
-        scalingValue = scaling.value;
+        mediaTypeSetting = addSettingRowWithRow(card, "Media type",
+                this::showMediaTypeDialog, true);
+        mediaTypeValue = mediaTypeSetting.value;
 
-        SettingRow margin = addSettingRowWithRow(card, "Margins", this::showMarginDialog);
-        marginRow = margin.row;
-        marginValue = margin.value;
+        scalingSetting = addSettingRowWithRow(card, "Scaling",
+                this::showScalingDialog, true);
+        scalingValue = scalingSetting.value;
 
-        SettingRow photoLayout = addSettingRowWithRow(card, "Photo layout",
-                this::showPhotoLayoutDialog);
-        photoLayoutRow = photoLayout.row;
-        photoLayoutValue = photoLayout.value;
+        marginSetting = addSettingRowWithRow(card, "Margins",
+                this::showMarginDialog, true);
+        marginValue = marginSetting.value;
 
-        SettingRow reverse = addSettingRowWithRow(card, "Reverse order", this::showReverseDialog);
-        reverseRow = reverse.row;
-        reverseValue = reverse.value;
+        photoLayoutSetting = addSettingRowWithRow(card, "Photo layout",
+                this::showPhotoLayoutDialog, true);
+        photoLayoutValue = photoLayoutSetting.value;
 
-        SettingRow darkness = addSettingRowWithRow(card, "USB darkness",
-                this::showDarknessDialog);
-        darknessRow = darkness.row;
-        darknessValue = darkness.value;
+        reverseSetting = addSettingRowWithRow(card, "Reverse order",
+                this::showReverseDialog, true);
+        reverseValue = reverseSetting.value;
+    }
 
-        SettingRow render = addSettingRowWithRow(card, "USB rendering",
-                this::showRenderDialog);
-        renderRow = render.row;
-        renderValue = render.value;
+    private void addAdvancedToggle(LinearLayout card) {
+        LinearLayout container = Ui.vertical(this);
+        if (card.getChildCount() > 1) container.addView(Ui.divider(this, 16));
+
+        LinearLayout row = Ui.row(this);
+        row.setPadding(dp(16), dp(13), dp(14), dp(13));
+        row.setBackground(Ui.clickable(this, Color.WHITE, 0));
+
+        TextView name = Ui.text(this, "Advanced settings", 14f, Ui.TEXT, true);
+        row.addView(name, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView summary = Ui.body(this, "Quality · margins · order");
+        summary.setTextColor(Ui.MUTED);
+        row.addView(summary);
+
+        advancedChevron = Ui.icon(this, R.drawable.ic_chevron, 20, Ui.MUTED);
+        row.addView(advancedChevron);
+        row.setOnClickListener(view -> setAdvancedOpen(!advancedOpen));
+        container.addView(row);
+        card.addView(container);
+    }
+
+    private void setAdvancedOpen(boolean open) {
+        advancedOpen = open;
+        if (advancedChevron != null) {
+            advancedChevron.animate().rotation(open ? 90f : 0f).setDuration(160).start();
+        }
+        for (SettingRow setting : advancedRows) {
+            setting.container.setVisibility(open && setting.visible
+                    ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void setRowVisible(SettingRow setting, boolean visible) {
+        if (setting == null) return;
+        setting.visible = visible;
+        setting.container.setVisibility(visible && (!setting.advanced || advancedOpen)
+                ? View.VISIBLE : View.GONE);
     }
 
     private TextView addSettingRow(LinearLayout card, String title, Runnable action) {
@@ -453,7 +660,14 @@ public final class PrintActivity extends BaseActivity {
     }
 
     private SettingRow addSettingRowWithRow(LinearLayout card, String title, Runnable action) {
-        if (card.getChildCount() > 1) card.addView(Ui.divider(this, 16));
+        return addSettingRowWithRow(card, title, action, false);
+    }
+
+    private SettingRow addSettingRowWithRow(LinearLayout card, String title, Runnable action,
+                                            boolean advanced) {
+        LinearLayout container = Ui.vertical(this);
+        if (card.getChildCount() > 1) container.addView(Ui.divider(this, 16));
+
         LinearLayout row = Ui.row(this);
         row.setPadding(dp(16), dp(14), dp(14), dp(14));
         row.setBackground(Ui.clickable(this, Color.WHITE, 0));
@@ -470,9 +684,17 @@ public final class PrintActivity extends BaseActivity {
         row.addView(value);
         row.addView(Ui.icon(this, R.drawable.ic_chevron, 20, Ui.MUTED));
         row.setOnClickListener(view -> action.run());
-        card.addView(row, new LinearLayout.LayoutParams(
+        container.addView(row, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return new SettingRow(row, value);
+        card.addView(container, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        SettingRow setting = new SettingRow(container, row, value, advanced);
+        if (advanced) {
+            container.setVisibility(View.GONE);
+            advancedRows.add(setting);
+        }
+        return setting;
     }
 
     private LinearLayout buildBottomBar() {
@@ -508,6 +730,7 @@ public final class PrintActivity extends BaseActivity {
         updatePrintButton();
         previewStatus.setText("Preparing document…");
         previewStatus.setVisibility(View.VISIBLE);
+        if (previewZoomHint != null) previewZoomHint.setVisibility(View.GONE);
 
         executor.execute(() -> {
             try {
@@ -605,11 +828,12 @@ public final class PrintActivity extends BaseActivity {
         final boolean usb = printer != null && printer.isUsb();
         previewStatus.setText("Rendering page…");
         previewStatus.setVisibility(View.VISIBLE);
+        if (previewZoomHint != null) previewZoomHint.setVisibility(View.GONE);
 
         executor.execute(() -> {
             try {
                 Bitmap bitmap = usb
-                        ? PdfRaster.renderPreview(pdf, spec, settings.dither, settings.darkness, page)
+                        ? PdfRaster.renderPreview(pdf, spec, settings.darkness, page)
                         : PdfRaster.renderColorPreview(pdf, spec, page);
                 runOnUiThread(() -> {
                     if (generation != previewGeneration || isFinishing() || isDestroyed()) {
@@ -620,12 +844,15 @@ public final class PrintActivity extends BaseActivity {
                     previewBitmap = bitmap;
                     preview.setImageBitmap(bitmap);
                     previewStatus.setVisibility(View.GONE);
-                    if (old != null && old != bitmap) old.recycle();
+                    if (previewZoomHint != null) previewZoomHint.setVisibility(View.VISIBLE);
+                    updatePreviewFrame();
+                    if (old != null && old != bitmap && old != zoomBitmap) old.recycle();
                 });
             } catch (Throwable error) {
                 runOnUiThread(() -> {
                     if (generation != previewGeneration || isFinishing() || isDestroyed()) return;
                     previewStatus.setText(message(error));
+                    if (previewZoomHint != null) previewZoomHint.setVisibility(View.GONE);
                 });
             }
         });
@@ -664,8 +891,8 @@ public final class PrintActivity extends BaseActivity {
         copiesValue.setText(settings.copiesLabel());
         pagesValue.setText(settings.pagesLabel());
         paperValue.setText(settings.paperLabel());
-        colorValue.setText(usb ? "Grayscale" : settings.colorLabel());
-        duplexValue.setText(usb ? "Off" : settings.duplexLabel());
+        colorValue.setText(settings.colorLabel());
+        duplexValue.setText(settings.duplexLabel());
         orientationValue.setText(settings.orientationLabel());
         qualityValue.setText(settings.qualityLabel());
         mediaTypeValue.setText(settings.mediaTypeLabel());
@@ -673,16 +900,23 @@ public final class PrintActivity extends BaseActivity {
         marginValue.setText(settings.marginLabel());
         photoLayoutValue.setText(settings.photoLayoutLabel());
         reverseValue.setText(settings.reverseLabel());
-        darknessValue.setText(settings.darkness + "%");
-        renderValue.setText(settings.dither ? "Photo" : "Normal");
-        darknessRow.setVisibility(usb ? View.VISIBLE : View.GONE);
-        renderRow.setVisibility(usb ? View.VISIBLE : View.GONE);
-        qualityRow.setVisibility(ipp ? View.VISIBLE : View.GONE);
-        mediaTypeRow.setVisibility(ipp ? View.VISIBLE : View.GONE);
-        scalingRow.setVisibility(ipp || photo ? View.VISIBLE : View.GONE);
-        marginRow.setVisibility(generated ? View.VISIBLE : View.GONE);
-        photoLayoutRow.setVisibility(photo ? View.VISIBLE : View.GONE);
-        reverseRow.setVisibility(isPdfSource() ? View.VISIBLE : View.GONE);
+        setRowVisible(colorSetting, !usb);
+        setRowVisible(duplexSetting, !usb);
+        setRowVisible(qualitySetting, ipp);
+        setRowVisible(mediaTypeSetting, ipp);
+        setRowVisible(scalingSetting, ipp || photo);
+        setRowVisible(marginSetting, generated);
+        setRowVisible(photoLayoutSetting, photo);
+        setRowVisible(reverseSetting, isPdfSource());
+        if (previewPaperChip != null) {
+            previewPaperChip.setText(paperSummary(settings.paper()));
+            previewPaperChip.setMaxWidth(dp(200));
+        }
+        if (previewModeChip != null) {
+            previewModeChip.setText(usb ? "Grayscale · M1005"
+                    : (printer == null ? "No printer selected" : "Colour preview"));
+        }
+        updatePreviewFrame();
     }
 
     private void openDevices() {
@@ -993,25 +1227,6 @@ public final class PrintActivity extends BaseActivity {
                 });
     }
 
-    private void showDarknessDialog() {
-        String[] labels = new String[11];
-        for (int index = 0; index < labels.length; index++) labels[index] = (index * 10) + "%";
-        choose("USB darkness", labels, settings.darkness / 10, which -> {
-            settings.darkness = which * 10;
-            refreshSettings();
-            renderPreview();
-        });
-    }
-
-    private void showRenderDialog() {
-        choose("USB rendering", new String[]{"Normal", "Photo / gradient"},
-                settings.dither ? 1 : 0, which -> {
-                    settings.dither = which == 1;
-                    refreshSettings();
-                    renderPreview();
-                });
-    }
-
     private boolean isPdfSource() {
         if (sharedText != null) return false;
         if (filePath != null) return true;
@@ -1307,6 +1522,10 @@ public final class PrintActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         executor.shutdownNow();
+        if (zoomBitmap != null && zoomBitmap != previewBitmap) {
+            zoomBitmap.recycle();
+        }
+        zoomBitmap = null;
         if (previewBitmap != null) {
             previewBitmap.recycle();
             previewBitmap = null;
@@ -1319,12 +1538,17 @@ public final class PrintActivity extends BaseActivity {
     }
 
     private static final class SettingRow {
+        final LinearLayout container;
         final LinearLayout row;
         final TextView value;
+        final boolean advanced;
+        boolean visible = true;
 
-        SettingRow(LinearLayout row, TextView value) {
+        SettingRow(LinearLayout container, LinearLayout row, TextView value, boolean advanced) {
+            this.container = container;
             this.row = row;
             this.value = value;
+            this.advanced = advanced;
         }
     }
 }

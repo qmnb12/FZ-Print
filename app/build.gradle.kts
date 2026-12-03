@@ -8,7 +8,7 @@ val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 // Local builds (COTG) have no GITHUB_RUN_NUMBER. Keep a fallback that is
 // never lower than the latest published version, otherwise a fresh local
 // build misleadingly reports an old version in the About/log screen.
-val appVersionCode = maxOf(ciRunNumber ?: 20, 20)
+val appVersionCode = maxOf(ciRunNumber ?: 21, 21)
 val appVersionName = "1.0.$appVersionCode"
 
 android {

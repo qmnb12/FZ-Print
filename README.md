@@ -8,6 +8,8 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 - ऊपर नीली **प्रिंटर बार**: चुना हुआ प्रिंटर, USB स्थिति और प्रिंटर बदलने का विकल्प।
 - Wi-Fi प्रिंटर अपने आप खोजे जाते हैं (`_ipp._tcp`, `_ipps._tcp`, `_pdl-datastream._tcp` और `_printer._tcp`); चाहें तो IPP, raw, LPD, SMB या Bluetooth प्रिंटर मैन्युअल भी जोड़ सकते हैं।
 - प्रिंट से पहले **प्रीव्यू** और NokoPrint जैसी सेटिंग्स: Copies (1–99), Pages, Reverse order, Paper size, Custom size, Color, Double-sided, Orientation, Quality, Media type, Scaling, Margins और Photo layout (1/2/4/6/9 प्रति पेज)।
+- **प्रीव्यू अब पेपर के असली अनुपात में**: A4, A5, Letter, Legal, 4×6, custom और landscape बदलते ही सफ़ेद पेज का आकार भी बदलता है। पेज पर **tap** करके full-screen zoom खोलें — pinch से zoom, drag से move और double-tap से reset।
+- **USB rendering अपने आप**: फ़ोटो और image वाले पेजों के लिए Floyd–Steinberg halftoning, साफ़ text वाले पेजों के लिए crisp threshold। पुराना "USB darkness" स्लाइडर हटा दिया गया है; default tone neutral है, इसलिए Aadhaar/ID photos अब black blob नहीं बनतीं।
 - **PDF password**: एन्क्रिप्टेड PDF का पासवर्ड माँगकर PDFBox से खोला जाता है; फिर सामान्य प्रीव्यू/प्रिंट होता है।
 - **Save as PDF**: प्रीव्यू स्क्रीन से चुने हुए पेज/क्रम के साथ PDF सुरक्षित कर सकते हैं।
 - **Web pages**: ऐप के अंदर पेज खुलता है और स्थानीय रूप से PDF बनाकर प्रिंट होता है; पेज किसी सर्वर पर नहीं भेजा जाता।
@@ -38,6 +40,7 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 
 - VID `0x03f0`, PID `0x3b17`; printer-class bulk OUT endpoint; 16 KB chunks.
 - PDF पहले 600 dpi 1-bit PBM में बदलता है, फिर vendored `foo2xqx` + JBIG-KIT encoder से XQX/JBIG बनता है।
+- **Halftoning**: photo/image वाले पेज error diffusion (Floyd–Steinberg) से बनते हैं, जिससे gradients और चेहरे smooth रहते हैं। सिर्फ़ text वाले पेज crisp threshold रखते हैं। यह PC driver जैसा व्यवहार है; पहले हर PDF पर fixed threshold लगता था जिससे ID photo काली हो जाती थी।
 - A4, Letter, A5; M1005 पर 4×6 पेपर सपोर्टेड नहीं है।
 - M1005 monochrome है, इसलिए USB पर Color हमेशा Grayscale और Double-sided हमेशा Off रहता है।
 - USB encoder केवल **arm64** के लिए prebuilt है; ऐप दूसरे ABI पर खुल सकता है, पर M1005 USB प्रिंटिंग arm64 पर ही चलेगी।
@@ -51,7 +54,7 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 - **Office**: DOCX/XLSX/PPTX/ODT से टेक्स्ट निकालकर PDF बनाया जाता है (formatting, images और charts नहीं)।
 - **Recent** सूची (आखिरी 6 single-file picks; long-press से हटाएँ)।
 - **प्रिंटर प्रबंधन**: auto-discovery, manual add, saved printers, long-press से status/remove।
-- **प्रीव्यू** में पेज बदलने के बटन और कुल पेज संख्या।
+- **प्रीव्यू**: चुने हुए पेपर के अनुपात में पेज, पेज बदलने के बटन, कुल पेज संख्या और tap-to-zoom full-screen viewer (pinch/drag/double-tap)।
 
 ## तकनीकी विवरण
 
