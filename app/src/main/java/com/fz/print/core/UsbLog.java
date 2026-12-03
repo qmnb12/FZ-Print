@@ -21,6 +21,7 @@ public final class UsbLog {
 
     private static final String TAG = "FzUsb";
     private static final String FILE_NAME = "usb.log";
+    private static final String CRASH_FILE = "crash.log";
     private static final long MAX_BYTES = 64 * 1024;
     private static final Object LOCK = new Object();
     private static boolean headerWritten;
@@ -93,6 +94,63 @@ public final class UsbLog {
         if (context == null) return;
         synchronized (LOCK) {
             File file = new File(context.getApplicationContext().getFilesDir(), FILE_NAME);
+            if (file.exists()) file.delete();
+        }
+    }
+
+    /** Writes a full crash stack trace so it survives the process restart. */
+    public static void crash(Context context, Throwable error) {
+        if (context == null || error == null) return;
+        java.io.StringWriter buffer = new java.io.StringWriter();
+        java.io.PrintWriter writer = new java.io.PrintWriter(buffer);
+        error.printStackTrace(writer);
+        writer.flush();
+        String trace = buffer.toString();
+        log(context, "CRASH " + error.getClass().getName()
+                + (error.getMessage() == null ? "" : ": " + error.getMessage()));
+        synchronized (LOCK) {
+            File file = new File(context.getApplicationContext().getFilesDir(), CRASH_FILE);
+            try {
+                FileOutputStream out = new FileOutputStream(file, false);
+                try {
+                    out.write(trace.getBytes("UTF-8"));
+                } finally {
+                    out.close();
+                }
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    public static String readCrash(Context context) {
+        if (context == null) return "";
+        synchronized (LOCK) {
+            File file = new File(context.getApplicationContext().getFilesDir(), CRASH_FILE);
+            if (!file.exists()) return "";
+            try {
+                FileInputStream in = new FileInputStream(file);
+                try {
+                    byte[] data = new byte[(int) file.length()];
+                    int offset = 0;
+                    while (offset < data.length) {
+                        int count = in.read(data, offset, data.length - offset);
+                        if (count <= 0) break;
+                        offset += count;
+                    }
+                    return new String(data, 0, offset, "UTF-8");
+                } finally {
+                    in.close();
+                }
+            } catch (IOException ignored) {
+                return "";
+            }
+        }
+    }
+
+    public static void clearCrash(Context context) {
+        if (context == null) return;
+        synchronized (LOCK) {
+            File file = new File(context.getApplicationContext().getFilesDir(), CRASH_FILE);
             if (file.exists()) file.delete();
         }
     }

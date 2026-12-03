@@ -94,6 +94,7 @@ public final class UsbPrintersActivity extends BaseActivity {
         Button clear = Ui.button(this, "Clear", false);
         clear.setOnClickListener(view -> {
             UsbLog.clear(this);
+            UsbLog.clearCrash(this);
             refresh();
         });
         logButtons.addView(clear, new LinearLayout.LayoutParams(
@@ -140,18 +141,37 @@ public final class UsbPrintersActivity extends BaseActivity {
             }
             detail.setText(text.toString());
         } else {
-            String serial = device.getSerialNumber();
+            // getSerialNumber() throws SecurityException on Android 10+ when
+            // the USB permission is not held yet. The printer can be attached
+            // before the user taps Allow, so never call it unguarded.
+            String serial = null;
+            if (hasUsbPermission(device)) {
+                try {
+                    serial = device.getSerialNumber();
+                } catch (RuntimeException ignored) {
+                }
+            }
             detail.setText(M1005Usb.describe(device)
                     + (serial == null || serial.trim().isEmpty() ? "" : "\nSerial: " + serial));
         }
         if (logView != null) {
-            String log = UsbLog.read(this);
+            String log = combinedLog();
             logView.setText(log.isEmpty() ? "Log खाली है।" : log);
         }
     }
 
-    private void copyLog() {
+    private String combinedLog() {
         String log = UsbLog.read(this);
+        String crash = UsbLog.readCrash(this);
+        if (crash.isEmpty()) return log;
+        StringBuilder all = new StringBuilder(log);
+        if (all.length() > 0) all.append("\n\n--- CRASH ---\n");
+        all.append(crash);
+        return all.toString();
+    }
+
+    private void copyLog() {
+        String log = combinedLog();
         if (log.isEmpty()) {
             Toast.makeText(this, "Log खाली है।", Toast.LENGTH_SHORT).show();
             return;

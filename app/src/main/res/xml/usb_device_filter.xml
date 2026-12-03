@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Any standard USB printer (bDeviceClass 7), including the M1005. -->
-    <usb-device class="7" />
-    <!-- HP LaserJet M1005: VID 0x03f0, PID 0x3b17. Kept as a fallback for
-         devices that report their class at the interface level. -->
-    <usb-device vendor-id="1008" product-id="15127" />
-</resources>
