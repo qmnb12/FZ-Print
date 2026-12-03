@@ -29,6 +29,7 @@ import android.widget.Toast;
 import com.fz.print.core.M1005Printer;
 import com.fz.print.core.M1005Usb;
 import com.fz.print.core.PageSpec;
+import com.fz.print.core.UsbLog;
 
 import java.io.File;
 
@@ -62,6 +63,7 @@ public abstract class BaseActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        UsbLog.header(this);
         Window window = getWindow();
         window.setStatusBarColor(Ui.PRIMARY_DARK);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -76,6 +78,7 @@ public abstract class BaseActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        UsbLog.log(this, "resume " + getClass().getSimpleName());
         registerUsbStateReceiver();
         lastUsbSignature = "";
         usbPollHandler.removeCallbacks(usbPoll);
@@ -95,8 +98,16 @@ public abstract class BaseActivity extends Activity {
         usbStateReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
+                String action = intent == null ? "?" : intent.getAction();
+                UsbDevice attached = intent == null ? null
+                        : intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+                UsbLog.log(BaseActivity.this, "receiver " + action + " "
+                        + (attached == null ? "device=null" : M1005Usb.identity(attached)));
+                if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
+                    autoPermissionDenied = false;
+                }
                 onUsbStateChanged();
-                if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())
+                if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)
                         && autoConnectOnAttach()) {
                     maybeAutoRequestUsbPermission(BaseActivity.this::onUsbStateChanged);
                 }
@@ -106,11 +117,15 @@ public abstract class BaseActivity extends Activity {
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(usbStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            // USB attach/detach is a protected system broadcast. Some OEM
+            // Android 14 builds drop it for NOT_EXPORTED receivers, so use
+            // EXPORTED (the action itself is protected).
+            registerReceiver(usbStateReceiver, filter, Context.RECEIVER_EXPORTED);
         } else {
             registerReceiver(usbStateReceiver, filter);
         }
         usbStateReceiverRegistered = true;
+        UsbLog.log(this, "USB receiver registered");
     }
 
     private void unregisterUsbStateReceiver() {
@@ -134,6 +149,8 @@ public abstract class BaseActivity extends Activity {
         String signature = device == null ? "none"
                 : M1005Usb.identity(device) + "|" + permitted;
         if (signature.equals(lastUsbSignature)) return;
+        UsbLog.log(this, "poll " + (device == null ? "no M1005"
+                : M1005Usb.identity(device) + " permission=" + permitted));
         lastUsbSignature = signature;
         onUsbStateChanged();
         if (device != null && !permitted) {
@@ -324,13 +341,16 @@ public abstract class BaseActivity extends Activity {
             return;
         }
         if (usbPermissionRequestActive) return;
+        UsbLog.log(this, "auto permission request " + M1005Usb.identity(device));
         requestUsbPermission(device, () -> {
+            UsbLog.log(this, "auto permission granted");
             if (isForeground()) {
                 Toast.makeText(this, "प्रिंटर कनेक्ट हो गया", Toast.LENGTH_SHORT).show();
             }
             selectUsbIfNone();
             applyConnectionUi(callback);
         }, () -> {
+            UsbLog.log(this, "auto permission denied");
             autoPermissionDenied = true;
             applyConnectionUi(callback);
         });
@@ -391,14 +411,17 @@ public abstract class BaseActivity extends Activity {
         }
         if (granted == null) return;
         if (hasUsbPermission(device)) {
+            UsbLog.log(this, "permission already held for " + M1005Usb.identity(device));
             granted.run();
             return;
         }
         if (usbPermissionRequestActive) {
+            UsbLog.log(this, "permission request already active");
             usbPermissionCallback = granted;
             usbPermissionDeniedCallback = denied;
             return;
         }
+        UsbLog.log(this, "request permission for " + M1005Usb.identity(device));
         unregisterUsbPermission();
         usbPermissionCallback = granted;
         usbPermissionDeniedCallback = denied;
@@ -407,6 +430,8 @@ public abstract class BaseActivity extends Activity {
             public void onReceive(Context context, Intent intent) {
                 UsbDevice received = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 boolean allowed = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false);
+                UsbLog.log(BaseActivity.this, "permission result allowed=" + allowed + " "
+                        + (received == null ? "device=null" : M1005Usb.identity(received)));
                 usbPermissionRequestActive = false;
                 Runnable callback = usbPermissionCallback;
                 Runnable rejected = usbPermissionDeniedCallback;
@@ -424,7 +449,10 @@ public abstract class BaseActivity extends Activity {
         };
         IntentFilter filter = new IntentFilter(USB_PERMISSION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(usbPermissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            // The permission result is delivered by the system through a
+            // PendingIntent. EXPORTED also works on OEM builds that block
+            // NOT_EXPORTED system broadcasts.
+            registerReceiver(usbPermissionReceiver, filter, Context.RECEIVER_EXPORTED);
         } else {
             registerReceiver(usbPermissionReceiver, filter);
         }

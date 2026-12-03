@@ -134,15 +134,27 @@ public final class M1005Usb {
 
     public static void send(Context context, File xqx, M1005Printer.Progress progress)
             throws IOException {
+        UsbLog.log(context, "send start " + (xqx == null ? 0 : xqx.length()) + " bytes");
         UsbManager manager = manager(context);
-        if (manager == null) throw new IOException("USB सेवा उपलब्ध नहीं है।");
+        if (manager == null) {
+            UsbLog.log(context, "send failed: USB service missing");
+            throw new IOException("USB सेवा उपलब्ध नहीं है।");
+        }
         UsbDevice device = find(context);
-        if (device == null) throw new IOException("HP LaserJet M1005 USB से जुड़ा नहीं मिला।");
+        if (device == null) {
+            UsbLog.log(context, "send failed: M1005 not found");
+            throw new IOException("HP LaserJet M1005 USB से जुड़ा नहीं मिला।");
+        }
+        UsbLog.log(context, "send device " + identity(device));
         if (!manager.hasPermission(device)) {
+            UsbLog.log(context, "send failed: permission missing");
             throw new IOException("USB अनुमति नहीं मिली। डिवाइस को दोबारा जोड़कर अनुमति दें।");
         }
         UsbDeviceConnection connection = manager.openDevice(device);
-        if (connection == null) throw new IOException("USB डिवाइस खुला नहीं।");
+        if (connection == null) {
+            UsbLog.log(context, "send failed: openDevice returned null");
+            throw new IOException("USB डिवाइस खुला नहीं।");
+        }
         try {
             UsbInterface selected = null;
             UsbEndpoint out = null;
@@ -162,9 +174,13 @@ public final class M1005Usb {
                 if (selected != null) break;
             }
             if (selected == null || out == null) {
+                UsbLog.log(context, "send failed: printer interface/endpoint missing");
                 throw new IOException("M1005 का USB प्रिंटर इंटरफ़ेस नहीं मिला।");
             }
+            UsbLog.log(context, "send interface=" + selected.getId()
+                    + " endpoint=0x" + Integer.toHexString(out.getAddress()));
             if (!connection.claimInterface(selected, true)) {
+                UsbLog.log(context, "send failed: claimInterface");
                 throw new IOException("USB इंटरफ़ेस लेने में विफल।");
             }
             try {
@@ -173,6 +189,7 @@ public final class M1005Usb {
                 connection.controlTransfer(
                         UsbConstants.USB_DIR_IN | UsbConstants.USB_TYPE_CLASS | RECIP_INTERFACE,
                         1, 0, selected.getId(), status, 1, 5000);
+                UsbLog.log(context, "send complete " + xqx.length() + " bytes");
             } finally {
                 connection.releaseInterface(selected);
             }

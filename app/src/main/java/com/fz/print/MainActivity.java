@@ -29,6 +29,7 @@ import com.fz.print.core.M1005Usb;
 import com.fz.print.core.Printer;
 import com.fz.print.core.PrinterStore;
 import com.fz.print.core.RecentStore;
+import com.fz.print.core.UsbLog;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,6 +65,7 @@ public final class MainActivity extends BaseActivity {
     private LinearLayout recentSection;
     private TextView printerName;
     private TextView printerDetail;
+    private String lastUsbDetail = "";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -118,7 +120,8 @@ public final class MainActivity extends BaseActivity {
         body.addView(tip);
 
         TextView footer = Ui.text(this,
-                "Wi-Fi · USB · Bluetooth · LPD · SMB · No cloud", 11f, Ui.MUTED, false);
+                "v" + versionName() + " · Wi-Fi · USB · Bluetooth · LPD · SMB",
+                11f, Ui.MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         body.addView(footer);
@@ -448,13 +451,16 @@ public final class MainActivity extends BaseActivity {
                 .show();
     }
 
-    private void showAbout() {
-        String version = "1.0";
+    private String versionName() {
         try {
-            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception ignored) {
+            return "1.0";
         }
-        alert("FZ Print " + version,
+    }
+
+    private void showAbout() {
+        alert("FZ Print " + versionName(),
                 "Direct printing for Wi-Fi (AirPrint/IPP, raw 9100 and LPD), "
                         + "Windows/SMB shares, Bluetooth SPP and the HP LaserJet M1005 over "
                         + "OTG USB.\n\nDocuments stay on this device. No account, no cloud "
@@ -477,14 +483,20 @@ public final class MainActivity extends BaseActivity {
         if (printer.isUsb()) {
             UsbDevice device = M1005Usb.find(this);
             boolean connected = device != null && hasUsbPermission(device);
+            String detail;
             if (connected) {
-                printerDetail.setText("USB · Connected");
+                detail = "USB · Connected";
             } else if (device != null) {
-                printerDetail.setText("USB · Permission needed");
+                detail = "USB · Permission needed";
             } else if (M1005Usb.findPrinter(this) != null) {
-                printerDetail.setText("USB · Printer not recognized");
+                detail = "USB · Printer not recognized";
             } else {
-                printerDetail.setText("USB · Not connected");
+                detail = "USB · Not connected";
+            }
+            printerDetail.setText(detail);
+            if (!detail.equals(lastUsbDetail)) {
+                lastUsbDetail = detail;
+                UsbLog.log(this, "home status: " + detail);
             }
         } else {
             printerDetail.setText(printer.detail());

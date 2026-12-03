@@ -1078,11 +1078,14 @@ public final class PrintActivity extends BaseActivity {
                         selected,
                         (text, percent) -> runOnUiThread(
                                 () -> progressMessage(text + " " + percent + "%")));
+                com.fz.print.core.UsbLog.log(PrintActivity.this, "USB print job sent");
                 runOnUiThread(() -> {
                     hideProgress();
                     resultDialog(true, "Print job sent to the M1005 over USB.");
                 });
             } catch (Throwable error) {
+                com.fz.print.core.UsbLog.log(PrintActivity.this,
+                        "USB print failed: " + message(error));
                 runOnUiThread(() -> {
                     hideProgress();
                     resultDialog(false, message(error));
