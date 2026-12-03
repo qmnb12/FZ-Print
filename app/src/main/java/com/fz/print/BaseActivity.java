@@ -164,7 +164,7 @@ public abstract class BaseActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(message)
-                .setPositiveButton("ठीक है", null)
+                .setPositiveButton("OK", null)
                 .show();
     }
 
@@ -276,6 +276,10 @@ public abstract class BaseActivity extends Activity {
 
     protected void maybeAutoRequestUsbPermission(Runnable callback) {
         if (!isForeground() || !autoConnectOnAttach() || autoPermissionDenied) return;
+        if (!usbPromptRelevant()) {
+            applyConnectionUi(callback);
+            return;
+        }
         UsbDevice device = M1005Usb.find(this);
         if (device == null) {
             applyConnectionUi(callback);
@@ -286,16 +290,31 @@ public abstract class BaseActivity extends Activity {
             return;
         }
         if (usbPermissionRequestActive) return;
-        alert("प्रिंटर मिला", "HP LaserJet M1005 कनेक्ट हो रहा है…");
         requestUsbPermission(device, () -> {
             if (isForeground()) {
                 Toast.makeText(this, "प्रिंटर कनेक्ट हो गया", Toast.LENGTH_SHORT).show();
             }
+            selectUsbIfNone();
             applyConnectionUi(callback);
         }, () -> {
             autoPermissionDenied = true;
             applyConnectionUi(callback);
         });
+    }
+
+    private void selectUsbIfNone() {
+        com.fz.print.core.PrinterStore store =
+                new com.fz.print.core.PrinterStore(this);
+        if (store.selected() == null) {
+            store.select(com.fz.print.core.Printer.usbM1005("Connected"));
+        }
+    }
+
+    /** Do not interrupt Wi-Fi printing with USB permission prompts. */
+    private boolean usbPromptRelevant() {
+        com.fz.print.core.Printer selected =
+                new com.fz.print.core.PrinterStore(this).selected();
+        return selected == null || selected.isUsb();
     }
 
     protected void showProgress(String message) {

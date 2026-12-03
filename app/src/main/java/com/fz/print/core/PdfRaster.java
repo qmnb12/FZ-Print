@@ -11,6 +11,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 public final class PdfRaster {
 
@@ -27,6 +28,13 @@ public final class PdfRaster {
 
     public static void writePbm(File pdf, OutputStream output, PageSpec spec,
                                  boolean dither, int darkness, M1005Printer.Progress progress)
+            throws IOException {
+        writePbm(pdf, output, spec, dither, darkness, null, progress);
+    }
+
+    public static void writePbm(File pdf, OutputStream output, PageSpec spec,
+                                 boolean dither, int darkness, List<int[]> ranges,
+                                 M1005Printer.Progress progress)
             throws IOException {
         int[] size = M1005Printer.pixels(spec);
         int width = size[0];
@@ -45,7 +53,9 @@ public final class PdfRaster {
         }
         try {
             int pageCount = renderer.getPageCount();
-            for (int index = 0; index < pageCount; index++) {
+            int[] pages = selectPages(pageCount, ranges);
+            for (int position = 0; position < pages.length; position++) {
+                int index = pages[position];
                 PdfRenderer.Page page = renderer.openPage(index);
                 try {
                     Bitmap source = renderPage(page, sourceWidth, sourceHeight);
@@ -59,7 +69,7 @@ public final class PdfRaster {
                     page.close();
                 }
                 if (progress != null) {
-                    int percent = 5 + (index + 1) * 85 / Math.max(1, pageCount);
+                    int percent = 5 + (position + 1) * 85 / Math.max(1, pages.length);
                     progress.onProgress("PDF पेज " + (index + 1) + "/" + pageCount, percent);
                 }
             }
@@ -67,6 +77,39 @@ public final class PdfRaster {
             renderer.close();
             descriptor.close();
         }
+    }
+
+    private static int[] selectPages(int pageCount, List<int[]> ranges) {
+        if (pageCount <= 0) return new int[0];
+        if (ranges == null || ranges.isEmpty()) {
+            int[] all = new int[pageCount];
+            for (int index = 0; index < pageCount; index++) all[index] = index;
+            return all;
+        }
+        boolean[] selected = new boolean[pageCount];
+        int count = 0;
+        for (int[] range : ranges) {
+            if (range == null || range.length < 2) continue;
+            int start = Math.max(1, range[0]);
+            int end = Math.min(pageCount, range[1]);
+            for (int page = start; page <= end; page++) {
+                if (!selected[page - 1]) {
+                    selected[page - 1] = true;
+                    count++;
+                }
+            }
+        }
+        if (count == 0) {
+            int[] all = new int[pageCount];
+            for (int index = 0; index < pageCount; index++) all[index] = index;
+            return all;
+        }
+        int[] pages = new int[count];
+        int cursor = 0;
+        for (int index = 0; index < pageCount; index++) {
+            if (selected[index]) pages[cursor++] = index;
+        }
+        return pages;
     }
 
     public static int pageCount(File pdf) throws IOException {
@@ -89,6 +132,11 @@ public final class PdfRaster {
 
     public static Bitmap renderPreview(File pdf, PageSpec spec, boolean dither, int darkness)
             throws IOException {
+        return renderPreview(pdf, spec, dither, darkness, 0);
+    }
+
+    public static Bitmap renderPreview(File pdf, PageSpec spec, boolean dither, int darkness,
+                                       int pageIndex) throws IOException {
         ParcelFileDescriptor descriptor =
                 ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY);
         PdfRenderer renderer;
@@ -100,11 +148,12 @@ public final class PdfRaster {
         }
         try {
             if (renderer.getPageCount() == 0) throw new IOException("PDF खाली है।");
+            int index = Math.max(0, Math.min(pageIndex, renderer.getPageCount() - 1));
             int[] size = M1005Printer.pixels(spec);
             float scale = Math.min(1f, 900f / size[0]);
             int width = Math.max(1, Math.round(size[0] * scale));
             int height = Math.max(1, Math.round(size[1] * scale));
-            PdfRenderer.Page page = renderer.openPage(0);
+            PdfRenderer.Page page = renderer.openPage(index);
             try {
                 Bitmap source = renderPage(page, width, height);
                 try {
@@ -112,6 +161,43 @@ public final class PdfRaster {
                 } finally {
                     source.recycle();
                 }
+            } finally {
+                page.close();
+            }
+        } finally {
+            renderer.close();
+            descriptor.close();
+        }
+    }
+
+    /**
+     * Colour preview used for Wi-Fi printers. The USB path is monochrome, so
+     * it keeps the dithered preview above; network printers show the real page.
+     */
+    public static Bitmap renderColorPreview(File pdf, PageSpec spec, int pageIndex)
+            throws IOException {
+        ParcelFileDescriptor descriptor =
+                ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY);
+        PdfRenderer renderer;
+        try {
+            renderer = new PdfRenderer(descriptor);
+        } catch (IOException error) {
+            descriptor.close();
+            throw error;
+        }
+        try {
+            if (renderer.getPageCount() == 0) throw new IOException("PDF खाली है।");
+            int index = Math.max(0, Math.min(pageIndex, renderer.getPageCount() - 1));
+            PdfRenderer.Page page = renderer.openPage(index);
+            try {
+                int targetWidth = 900;
+                float scale = targetWidth / Math.max(1f, page.getWidth());
+                int width = targetWidth;
+                int height = Math.max(1, Math.round(page.getHeight() * scale));
+                Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                bitmap.eraseColor(Color.WHITE);
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                return bitmap;
             } finally {
                 page.close();
             }

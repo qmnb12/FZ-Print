@@ -44,7 +44,7 @@ public final class PageSpec {
 
     public static String label(String key) {
         if ("letter".equals(key)) return "Letter";
-        if ("4x6".equals(key)) return "4 x 6 इंच";
+        if ("4x6".equals(key)) return "4 × 6 in";
         if ("a5".equals(key)) return "A5";
         return "A4";
     }

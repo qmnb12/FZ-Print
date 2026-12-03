@@ -19,15 +19,15 @@ import android.widget.TextView;
 
 public final class Ui {
 
-    public static final int PRIMARY = 0xFF0B5D3B;
-    public static final int PRIMARY_DARK = 0xFF073B26;
-    public static final int ACCENT = 0xFFE8A33D;
-    public static final int BG = 0xFFF4F6F4;
-    public static final int TEXT = 0xFF142019;
-    public static final int MUTED = 0xFF5B6A60;
+    public static final int PRIMARY = 0xFF004F99;
+    public static final int PRIMARY_DARK = 0xFF003A73;
+    public static final int ACCENT = 0xFF1F78CC;
+    public static final int BG = 0xFFF6F8FA;
+    public static final int TEXT = 0xFF1D1D1D;
+    public static final int MUTED = 0xFF6B7478;
     public static final int CARD = 0xFFFFFFFF;
-    public static final int LINE = 0xFFE2E8E3;
-    public static final int SOFT = 0xFFE8F1EB;
+    public static final int LINE = 0xFFE6EAED;
+    public static final int SOFT = 0xFFE8F2FB;
 
     private Ui() {
     }
@@ -81,7 +81,7 @@ public final class Ui {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(primary ? PRIMARY : SOFT);
         shape.setCornerRadius(dp(context, 12));
-        if (!primary) shape.setStroke(dp(context, 1), 0xFFCFE0D5);
+        if (!primary) shape.setStroke(dp(context, 1), 0xFFCFE0F0);
         int ripple = primary ? 0x33FFFFFF : 0x22000000;
         return new RippleDrawable(ColorStateList.valueOf(ripple), shape, null);
     }
@@ -169,5 +169,61 @@ public final class Ui {
         row.addView(text, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
         return row;
+    }
+
+    /** Rounded solid background, used by cards, chips and the blue app bar. */
+    public static Drawable round(Context context, int color, float radiusDp) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(context, radiusDp));
+        return shape;
+    }
+
+    public static Drawable roundStroke(Context context, int color, int strokeColor,
+                                       float radiusDp) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(context, radiusDp));
+        shape.setStroke(dp(context, 1), strokeColor);
+        return shape;
+    }
+
+    /** A rounded clickable surface with a subtle ripple. */
+    public static Drawable clickable(Context context, int color, float radiusDp) {
+        Drawable content = round(context, color, radiusDp);
+        return new RippleDrawable(ColorStateList.valueOf(0x1A000000), content, null);
+    }
+
+    public static android.widget.ImageView icon(Context context, int resource, int sizeDp,
+                                                int tint) {
+        android.widget.ImageView view = new android.widget.ImageView(context);
+        view.setImageResource(resource);
+        view.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        if (tint != 0) view.setColorFilter(tint);
+        view.setLayoutParams(new LinearLayout.LayoutParams(dp(context, sizeDp),
+                dp(context, sizeDp)));
+        return view;
+    }
+
+    public static void addWithTop(LinearLayout parent, View child, int topDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(parent.getContext(), topDp);
+        parent.addView(child, params);
+    }
+
+    public static void addRow(LinearLayout parent, View child, float weight) {
+        parent.addView(child, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, weight));
+    }
+
+    public static View divider(Context context, int leftDp) {
+        View view = new View(context);
+        view.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 1));
+        params.leftMargin = dp(context, leftDp);
+        view.setLayoutParams(params);
+        return view;
     }
 }
