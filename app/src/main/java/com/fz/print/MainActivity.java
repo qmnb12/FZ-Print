@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
@@ -398,8 +399,9 @@ public final class MainActivity extends BaseActivity {
         PopupMenu menu = new PopupMenu(this, anchor);
         menu.getMenu().add(0, 1, 0, "Printers");
         menu.getMenu().add(0, 2, 1, "Print clipboard");
-        menu.getMenu().add(0, 3, 2, "USB auto-connect");
-        menu.getMenu().add(0, 4, 3, "About");
+        menu.getMenu().add(0, 3, 2, "USB printer");
+        menu.getMenu().add(0, 4, 3, "USB auto-connect");
+        menu.getMenu().add(0, 5, 4, "About");
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) {
                 openDevices();
@@ -410,10 +412,14 @@ public final class MainActivity extends BaseActivity {
                 return true;
             }
             if (item.getItemId() == 3) {
-                showUsbSettings();
+                push(UsbPrintersActivity.class);
                 return true;
             }
             if (item.getItemId() == 4) {
+                showUsbSettings();
+                return true;
+            }
+            if (item.getItemId() == 5) {
                 showAbout();
                 return true;
             }
@@ -475,11 +481,24 @@ public final class MainActivity extends BaseActivity {
                 printerDetail.setText("USB · Connected");
             } else if (device != null) {
                 printerDetail.setText("USB · Permission needed");
+            } else if (M1005Usb.findPrinter(this) != null) {
+                printerDetail.setText("USB · Printer not recognized");
             } else {
                 printerDetail.setText("USB · Not connected");
             }
         } else {
             printerDetail.setText(printer.detail());
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        refreshPrinter();
+        if (intent != null
+                && UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())) {
+            maybeAutoRequestUsbPermission(this::refreshPrinter);
         }
     }
 

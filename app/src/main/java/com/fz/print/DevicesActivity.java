@@ -130,7 +130,10 @@ public final class DevicesActivity extends BaseActivity {
 
     private String usbStatus() {
         UsbDevice device = M1005Usb.find(this);
-        if (device == null) return "Not connected";
+        if (device == null) {
+            return M1005Usb.findPrinter(this) == null
+                    ? "Not connected" : "USB printer not recognized";
+        }
         return hasUsbPermission(device) ? "Connected" : "USB permission needed";
     }
 

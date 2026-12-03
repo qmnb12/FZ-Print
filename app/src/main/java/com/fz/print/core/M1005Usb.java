@@ -11,6 +11,8 @@ import android.hardware.usb.UsbManager;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.util.Locale;
+import java.util.Map;
 
 public final class M1005Usb {
 
@@ -28,26 +30,106 @@ public final class M1005Usb {
         return (UsbManager) context.getSystemService(Context.USB_SERVICE);
     }
 
+    /**
+     * Finds the printer by its USB IDs. Some M1005 units (and USB hubs that
+     * re-enumerate the device) do not expose the expected product ID, so the
+     * HP manufacturer + M1005 product string is used as a safe fallback.
+     */
     public static UsbDevice find(Context context) {
-        UsbManager manager = manager(context);
-        if (manager == null) return null;
-        for (UsbDevice device : manager.getDeviceList().values()) {
-            if (isSupported(device)) return device;
+        Map<String, UsbDevice> devices = devices(context);
+        if (devices == null) return null;
+        UsbDevice nameMatch = null;
+        for (UsbDevice device : devices.values()) {
+            if (device == null) continue;
+            if (device.getVendorId() == VENDOR_ID
+                    && device.getProductId() == PRODUCT_ID) {
+                return device;
+            }
+            if (nameMatch == null && isM1005Name(device)) nameMatch = device;
+        }
+        return nameMatch;
+    }
+
+    /**
+     * Returns any attached USB device with a standard printer interface. This
+     * is only used for status/diagnostics; printing still requires an M1005.
+     */
+    public static UsbDevice findPrinter(Context context) {
+        Map<String, UsbDevice> devices = devices(context);
+        if (devices == null) return null;
+        for (UsbDevice device : devices.values()) {
+            if (device != null && hasPrinterInterface(device)) return device;
         }
         return null;
     }
 
+    public static boolean hasAnyDevice(Context context) {
+        Map<String, UsbDevice> devices = devices(context);
+        return devices != null && !devices.isEmpty();
+    }
+
+    private static Map<String, UsbDevice> devices(Context context) {
+        UsbManager manager = manager(context);
+        if (manager == null) return null;
+        try {
+            return manager.getDeviceList();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
     public static boolean isSupported(UsbDevice device) {
         return device != null
-                && device.getVendorId() == VENDOR_ID
-                && device.getProductId() == PRODUCT_ID;
+                && (device.getVendorId() == VENDOR_ID
+                && device.getProductId() == PRODUCT_ID
+                || isM1005Name(device));
+    }
+
+    private static boolean isM1005Name(UsbDevice device) {
+        if (device == null || device.getVendorId() != VENDOR_ID) return false;
+        String product = safe(device.getProductName()).toLowerCase(Locale.ROOT);
+        if (product.contains("m1005")) return true;
+        String manufacturer = safe(device.getManufacturerName()).toLowerCase(Locale.ROOT);
+        return (manufacturer + " " + product).contains("laserjet m1005");
+    }
+
+    public static boolean hasPrinterInterface(UsbDevice device) {
+        if (device == null) return false;
+        for (int index = 0; index < device.getInterfaceCount(); index++) {
+            UsbInterface usbInterface = device.getInterface(index);
+            if (usbInterface != null
+                    && usbInterface.getInterfaceClass() == UsbConstants.USB_CLASS_PRINTER) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static String describe(UsbDevice device) {
         if (device == null) return "कोई M1005 USB डिवाइस नहीं मिला।";
-        return "मिला: " + device.getDeviceName()
-                + " (" + Integer.toHexString(device.getVendorId())
-                + ":" + Integer.toHexString(device.getProductId()) + ")";
+        StringBuilder text = new StringBuilder("मिला: ")
+                .append(device.getDeviceName())
+                .append(" (").append(hex(device.getVendorId()))
+                .append(':').append(hex(device.getProductId())).append(')');
+        String product = safe(device.getProductName());
+        if (!product.isEmpty()) text.append('\n').append(product);
+        return text.toString();
+    }
+
+    public static String identity(UsbDevice device) {
+        if (device == null) return "USB device";
+        String product = safe(device.getProductName());
+        if (!product.isEmpty()) return product + " (" + hex(device.getVendorId())
+                + ':' + hex(device.getProductId()) + ')';
+        return hex(device.getVendorId()) + ':' + hex(device.getProductId());
+    }
+
+    public static String hex(int value) {
+        return String.format(Locale.ROOT, "%04x", value);
+    }
+
+    private static String safe(String value) {
+        return value == null ? "" : value.trim();
     }
 
     public static void send(Context context, File xqx, M1005Printer.Progress progress)

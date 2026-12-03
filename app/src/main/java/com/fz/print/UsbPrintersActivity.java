@@ -9,6 +9,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.fz.print.core.M1005Usb;
+import com.fz.print.core.UsbSupport;
 
 public final class UsbPrintersActivity extends BaseActivity {
 
@@ -93,7 +94,12 @@ public final class UsbPrintersActivity extends BaseActivity {
         applyConnectionBadge(dot, label, connect);
         UsbDevice device = M1005Usb.find(this);
         if (device == null) {
-            detail.setText("कोई M1005 USB प्रिंटर नहीं मिला। OTG केबल और पावर जाँचें।");
+            UsbSupport.Scan scan = UsbSupport.scan(this);
+            StringBuilder text = new StringBuilder(UsbSupport.summary(scan));
+            for (String line : scan.details) {
+                text.append("\n\n").append(line);
+            }
+            detail.setText(text.toString());
             return;
         }
         String serial = device.getSerialNumber();

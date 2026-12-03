@@ -13,6 +13,8 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.app.PendingIntent;
 import android.view.View;
 import android.view.Window;
@@ -46,6 +48,16 @@ public abstract class BaseActivity extends Activity {
     private boolean usbPermissionRequestActive;
     private BroadcastReceiver usbStateReceiver;
     private boolean usbStateReceiverRegistered;
+    private final Handler usbPollHandler = new Handler(Looper.getMainLooper());
+    private String lastUsbSignature = "";
+    private final Runnable usbPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!isForeground()) return;
+            pollUsbState();
+            usbPollHandler.postDelayed(this, 1500);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle state) {
@@ -65,11 +77,15 @@ public abstract class BaseActivity extends Activity {
     protected void onResume() {
         super.onResume();
         registerUsbStateReceiver();
+        lastUsbSignature = "";
+        usbPollHandler.removeCallbacks(usbPoll);
+        usbPollHandler.post(usbPoll);
         maybeAutoRequestUsbPermission(null);
     }
 
     @Override
     protected void onPause() {
+        usbPollHandler.removeCallbacks(usbPoll);
         unregisterUsbStateReceiver();
         super.onPause();
     }
@@ -105,6 +121,24 @@ public abstract class BaseActivity extends Activity {
         }
         usbStateReceiver = null;
         usbStateReceiverRegistered = false;
+    }
+
+    /**
+     * Safety net for Android builds that do not deliver USB attach broadcasts
+     * to a dynamic receiver. Only reports a change, so the UI is not redrawn
+     * on every tick.
+     */
+    private void pollUsbState() {
+        UsbDevice device = M1005Usb.find(this);
+        boolean permitted = device != null && hasUsbPermission(device);
+        String signature = device == null ? "none"
+                : M1005Usb.identity(device) + "|" + permitted;
+        if (signature.equals(lastUsbSignature)) return;
+        lastUsbSignature = signature;
+        onUsbStateChanged();
+        if (device != null && !permitted) {
+            maybeAutoRequestUsbPermission(null);
+        }
     }
 
     protected void onUsbStateChanged() {
