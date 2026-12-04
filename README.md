@@ -15,6 +15,7 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 - **Web pages**: ऐप के अंदर पेज खुलता है और स्थानीय रूप से PDF बनाकर प्रिंट होता है; पेज किसी सर्वर पर नहीं भेजा जाता।
 - **Clipboard**: कॉपी किए हुए टेक्स्ट को सीधे प्रिंट कर सकते हैं।
 - किसी भी ऐप से **Share → FZ Print** करके सीधे प्रिंट स्क्रीन खोल सकते हैं (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`)।
+- **Android Print menu**: Settings → Printing में **FZ Print** को एक बार ON करने के बाद Chrome, Photos, Office और किसी भी ऐप के Print dialog में **HP LaserJet M1005** दिखता है — ऐप अलग से खोलने की ज़रूरत नहीं।
 - IPP प्रिंटर की **status, queued jobs और ink/toner levels** देख सकते हैं।
 
 ## इस्तेमाल
@@ -24,6 +25,15 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 3. **HP LaserJet M1005** OTG केबल से जोड़ें और प्रिंटर चालू करें; पहली बार Android USB अनुमति दें।
 4. होम से Documents, Photos, Web pages या Clipboard चुनें — या Recent से कोई फ़ाइल दोबारा खोलें।
 5. प्रीव्यू में सेटिंग्स जाँचें और **Print** दबाएँ।
+
+### Android Print menu (किसी भी ऐप से)
+
+1. पहली बार: **Settings → Printing** (कुछ फ़ोन में **Connection & sharing → Printing**) खोलें।
+2. **FZ Print** को ON करें। सूची में **HP LaserJet M1005** दिखेगा।
+3. अब Chrome, Photos, Gmail, Office या किसी भी ऐप में **Print** दबाएँ और destination में **HP LaserJet M1005** चुनें। M1005 USB से जुड़ा और चालू होना चाहिए।
+4. पहली जॉब पर Android USB अनुमति माँग सकता है — **Allow** करें। अगर अनुमति न मिले, तो FZ Print खोलकर एक बार प्रिंटर कनेक्ट करें, फिर दोबारा प्रिंट करें।
+
+ऐप के अंदर वाला प्रीव्यू और paper/render settings सबसे ज़्यादा नियंत्रण देते हैं। System Print menu सीधा रास्ता है: वहाँ Android का अपना preview दिखता है और जॉब PDF के रूप में FZ Print को मिलती है, जिसे वही USB XQX pipeline प्रिंट करती है।
 
 ### Wi-Fi और नेटवर्क प्रिंटिंग
 
@@ -68,6 +78,7 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 - PDF engine: `PdfRenderer` preview/raster के लिए; PDFBox-Android सिर्फ़ password हटाने और चुने हुए पेजों का subset बनाने के लिए।
 - Web print: system `WebView` को printable width पर layout करके page-by-page capture; अधिकतम 30 पेज.
 - USB raster: A4 `4960×7016`, Letter `5100×6600`, A5 `3500×4958`; 300 dpi से 600 dpi 1-bit PBM.
+- Android PrintService: `FzPrintService` सिस्टम spooler से PDF लेता है, USB अनुमति माँगता है, और वही `M1005Printer.printPdf(...)` चलाता है। Printer discovery USB को हर 2 सेकंड जाँचती है; अनुमति या केबल बदलने पर destination का status अपडेट होता है।
 - Encoder: `app/src/main/jniLibs/arm64-v8a/libxqx.so` (prebuilt); स्रोत `app/src/main/cpp/xqx/`.
 - Recent: केवल URI, नाम, type और समय `SharedPreferences` में; फ़ाइल कॉपी नहीं होती.
 - NokoPrint का कोई proprietary code, asset, font या pack इस ऐप में नहीं है; सिर्फ़ UI/flow के लिए सामान्य design reference.
@@ -141,9 +152,15 @@ app/src/main/java/com/fz/print/
    MainActivity.java          NokoPrint-style होम: printer bar, Documents/Photos/Web/Clipboard, Recent
    DevicesActivity.java       discovery, manual IPP/raw/LPD/SMB/BT add, status, saved/USB picker
    PrintActivity.java         प्रीव्यू + print settings + save-as-PDF + transport dispatch
+   PrintServiceSettingsActivity.java  Android Printing settings + USB status
    WebPrintActivity.java      Web page को locally PDF में बदलना
    BaseActivity.java          साझा USB अनुमति, progress, alerts, header
    Ui.java                    प्रोग्रामेटिक UI helpers/colors
+   printservice/
+     FzPrintService.java      Android PrintService plugin (spooler PDF → M1005)
+     FzDiscoverySession.java  System Print dialog में M1005 destination
+     FzPrintJobRunner.java    PDF copy, USB permission, job progress/fail
+     UsbPermissionRequester.java  Service context से bounded USB permission
    core/
      Printer.java             USB/IPP/raw/LPD/SMB/Bluetooth printer model
      PrinterStore.java        saved + selected printer

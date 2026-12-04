@@ -110,6 +110,20 @@ public final class MainActivity extends BaseActivity {
         addHomeRow(card, R.drawable.ic_clipboard, "Clipboard",
                 "Print copied text", this::printClipboard);
 
+        TextView androidPrint = Ui.text(this, "ANDROID PRINT", 11f, Ui.MUTED, true);
+        androidPrint.setLetterSpacing(0.09f);
+        androidPrint.setPadding(dp(6), dp(20), 0, dp(8));
+        body.addView(androidPrint);
+
+        LinearLayout serviceCard = Ui.vertical(this);
+        serviceCard.setBackground(Ui.roundStroke(this, Color.WHITE, Ui.LINE, 16));
+        serviceCard.setClipToOutline(true);
+        serviceCard.setElevation(dp(1));
+        addHomeRow(serviceCard, R.drawable.ic_printer, "Android Print menu",
+                "Print from Chrome, Photos, Office and other apps",
+                () -> push(PrintServiceSettingsActivity.class));
+        body.addView(serviceCard);
+
         recentSection = Ui.vertical(this);
         body.addView(recentSection);
 
@@ -405,6 +419,7 @@ public final class MainActivity extends BaseActivity {
         menu.getMenu().add(0, 3, 2, "USB printer");
         menu.getMenu().add(0, 4, 3, "USB auto-connect");
         menu.getMenu().add(0, 5, 4, "About");
+        menu.getMenu().add(0, 6, 5, "Android print menu");
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) {
                 openDevices();
@@ -424,6 +439,10 @@ public final class MainActivity extends BaseActivity {
             }
             if (item.getItemId() == 5) {
                 showAbout();
+                return true;
+            }
+            if (item.getItemId() == 6) {
+                push(PrintServiceSettingsActivity.class);
                 return true;
             }
             return false;
