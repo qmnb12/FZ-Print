@@ -9,12 +9,21 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.locks.ReentrantLock;
 
 public final class M1005Printer {
 
     public interface Progress {
         void onProgress(String message, int percent);
     }
+
+    /**
+     * The in-app print screen and the Android print service run in the same
+     * process and can otherwise claim the M1005 USB interface at the same
+     * time. Serialise whole jobs: mixed XQX streams would corrupt a print and
+     * two 600 dpi rasters at once can exhaust memory on low-end phones.
+     */
+    private static final ReentrantLock PRINT_LOCK = new ReentrantLock(true);
 
     private M1005Printer() {
     }
@@ -80,28 +89,42 @@ public final class M1005Printer {
     public static void printPdf(Context context, File pdf, PageSpec spec, int copies,
                                  boolean dither, int darkness, java.util.List<int[]> ranges,
                                  Progress progress) throws Exception {
-        File dir = new File(context.getCacheDir(), "m1005");
-        if (!dir.exists() && !dir.mkdirs()) {
-            throw new IOException("प्रिंट फ़ाइलों के लिए फ़ोल्डर नहीं बन सका।");
+        if (!PRINT_LOCK.tryLock()) {
+            UsbLog.log(context, "printPdf waiting for another USB job");
+            PRINT_LOCK.lockInterruptibly();
         }
-        String id = Long.toString(System.currentTimeMillis());
-        File pbm = new File(dir, "page-" + id + ".pbm");
-        File xqx = new File(dir, "job-" + id + ".xqx");
         try {
-            OutputStream output = new BufferedOutputStream(new FileOutputStream(pbm));
-            try {
-                if (progress != null) progress.onProgress("PDF को रास्टर में बदला जा रहा है", 5);
-                PdfRaster.writePbm(pdf, output, spec, dither, darkness, ranges, progress);
-            } finally {
-                output.close();
+            UsbLog.log(context, "printPdf start " + spec.key
+                    + (spec.landscape ? " landscape" : "") + " copies=" + copies);
+            File dir = new File(context.getCacheDir(), "m1005");
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new IOException("प्रिंट फ़ाइलों के लिए फ़ोल्डर नहीं बन सका।");
             }
-            XqxEncoder.encode(context, pbm, xqx, spec, copies);
-            if (progress != null) progress.onProgress("USB प्रिंटर तैयार किया जा रहा है", 95);
-            M1005Usb.send(context, xqx, progress);
-            if (progress != null) progress.onProgress("प्रिंट जॉब भेजी गई", 100);
+            String id = Long.toString(System.currentTimeMillis());
+            File pbm = new File(dir, "page-" + id + ".pbm");
+            File xqx = new File(dir, "job-" + id + ".xqx");
+            try {
+                OutputStream output = new BufferedOutputStream(new FileOutputStream(pbm));
+                try {
+                    if (progress != null) {
+                        progress.onProgress("PDF को रास्टर में बदला जा रहा है", 5);
+                    }
+                    PdfRaster.writePbm(pdf, output, spec, dither, darkness, ranges, progress);
+                } finally {
+                    output.close();
+                }
+                XqxEncoder.encode(context, pbm, xqx, spec, copies);
+                if (progress != null) {
+                    progress.onProgress("USB प्रिंटर तैयार किया जा रहा है", 95);
+                }
+                M1005Usb.send(context, xqx, progress);
+                if (progress != null) progress.onProgress("प्रिंट जॉब भेजी गई", 100);
+            } finally {
+                pbm.delete();
+                xqx.delete();
+            }
         } finally {
-            pbm.delete();
-            xqx.delete();
+            PRINT_LOCK.unlock();
         }
     }
 }

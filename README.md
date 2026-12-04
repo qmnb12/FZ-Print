@@ -32,6 +32,9 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 2. **FZ Print** को ON करें। सूची में **HP LaserJet M1005** दिखेगा।
 3. अब Chrome, Photos, Gmail, Office या किसी भी ऐप में **Print** दबाएँ और destination में **HP LaserJet M1005** चुनें। M1005 USB से जुड़ा और चालू होना चाहिए।
 4. पहली जॉब पर Android USB अनुमति माँग सकता है — **Allow** करें। अगर अनुमति न मिले, तो FZ Print खोलकर एक बार प्रिंटर कनेक्ट करें, फिर दोबारा प्रिंट करें।
+5. USB न मिलने पर भी **HP LaserJet M1005** destination सूची में रहता है, बस unavailable/grey दिखता है। केबल लगाते ही वह अपने आप available हो जाता है।
+6. MIUI/HyperOS जैसे कुछ फ़ोन background service से USB permission dialog नहीं दिखाते। ऐसे में FZ Print → **Android Print menu** → **कनेक्ट करें** से एक बार अनुमति दें; उसके बाद system Print सीधा चलेगा।
+7. अगर FZ Print ON होने पर भी destination न दिखे, तो ऐप को एक बार खोलें और MIUI/HyperOS में autostart/background permission दें; फिर Print dialog दोबारा खोलें।
 
 ऐप के अंदर वाला प्रीव्यू और paper/render settings सबसे ज़्यादा नियंत्रण देते हैं। System Print menu सीधा रास्ता है: वहाँ Android का अपना preview दिखता है और जॉब PDF के रूप में FZ Print को मिलती है, जिसे वही USB XQX pipeline प्रिंट करती है।
 
@@ -78,7 +81,7 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 - PDF engine: `PdfRenderer` preview/raster के लिए; PDFBox-Android सिर्फ़ password हटाने और चुने हुए पेजों का subset बनाने के लिए।
 - Web print: system `WebView` को printable width पर layout करके page-by-page capture; अधिकतम 30 पेज.
 - USB raster: A4 `4960×7016`, Letter `5100×6600`, A5 `3500×4958`; 300 dpi से 600 dpi 1-bit PBM.
-- Android PrintService: `FzPrintService` सिस्टम spooler से PDF लेता है, USB अनुमति माँगता है, और वही `M1005Printer.printPdf(...)` चलाता है। Printer discovery USB को हर 2 सेकंड जाँचती है; अनुमति या केबल बदलने पर destination का status अपडेट होता है।
+- Android PrintService: `FzPrintService` सिस्टम spooler से PDF लेता है, USB अनुमति माँगता है, और वही `M1005Printer.printPdf(...)` चलाता है। Page range सिस्टम spooler खुद PDF से हटा देता है; copies, paper size और orientation service लागू करती है। Printer discovery USB को हर 2 सेकंड जाँचती है; अनुमति या केबल बदलने पर destination का status अपडेट होता है। एक साथ in-app और system print होने पर USB जॉब्स एक-एक करके चलती हैं।
 - Encoder: `app/src/main/jniLibs/arm64-v8a/libxqx.so` (prebuilt); स्रोत `app/src/main/cpp/xqx/`.
 - Recent: केवल URI, नाम, type और समय `SharedPreferences` में; फ़ाइल कॉपी नहीं होती.
 - NokoPrint का कोई proprietary code, asset, font या pack इस ऐप में नहीं है; सिर्फ़ UI/flow के लिए सामान्य design reference.

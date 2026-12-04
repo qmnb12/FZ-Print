@@ -11,6 +11,7 @@ import android.print.PrinterInfo;
 import android.printservice.PrinterDiscoverySession;
 
 import com.fz.print.core.M1005Usb;
+import com.fz.print.core.UsbLog;
 
 import java.util.Collections;
 import java.util.List;
@@ -34,7 +35,7 @@ final class FzDiscoverySession extends PrinterDiscoverySession {
         @Override
         public void run() {
             if (isDestroyed() || !isPrinterDiscoveryStarted()) return;
-            publish();
+            publishSafely();
             main.postDelayed(this, REFRESH_MS);
         }
     };
@@ -47,7 +48,7 @@ final class FzDiscoverySession extends PrinterDiscoverySession {
     @Override
     public void onStartPrinterDiscovery(List<PrinterId> priorityList) {
         lastSignature = "";
-        publish();
+        publishSafely();
         main.removeCallbacks(refresh);
         main.postDelayed(refresh, REFRESH_MS);
     }
@@ -60,14 +61,14 @@ final class FzDiscoverySession extends PrinterDiscoverySession {
     @Override
     public void onValidatePrinters(List<PrinterId> printerIds) {
         lastSignature = "";
-        publish();
+        publishSafely();
     }
 
     @Override
     public void onStartPrinterStateTracking(PrinterId id) {
         if (printerId.equals(id)) {
             lastSignature = "";
-            publish();
+            publishSafely();
         }
     }
 
@@ -80,8 +81,23 @@ final class FzDiscoverySession extends PrinterDiscoverySession {
         main.removeCallbacks(refresh);
     }
 
+    /**
+     * A USB descriptor read or a framework call must never take down the
+     * print service. Keep the 2-second refresh alive even if one update fails.
+     */
+    private void publishSafely() {
+        try {
+            publish();
+        } catch (Throwable error) {
+            UsbLog.log(service, "printservice discovery update failed: " + error);
+        }
+    }
+
     private void publish() {
-        if (isDestroyed() || !isPrinterDiscoveryStarted()) return;
+        // Validation can arrive while discovery is temporarily stopped. Adding
+        // a printer is still safe then; the framework delivers it on the next
+        // discovery start. Only a destroyed session must be ignored.
+        if (isDestroyed()) return;
 
         UsbDevice device = M1005Usb.find(service);
         UsbManager manager = M1005Usb.manager(service);
@@ -91,6 +107,9 @@ final class FzDiscoverySession extends PrinterDiscoverySession {
                 : M1005Usb.identity(device) + "|" + permitted;
         if (signature.equals(lastSignature)) return;
         lastSignature = signature;
+        UsbLog.log(service, "printservice discovery "
+                + (device == null ? "no M1005"
+                : M1005Usb.identity(device) + (permitted ? " permitted" : " permission needed")));
 
         addPrinters(Collections.singletonList(build(device, permitted)));
     }

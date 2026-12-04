@@ -12,6 +12,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.fz.print.core.UsbLog;
 import com.fz.print.printservice.FzPrintService;
 
 /**
@@ -109,9 +110,14 @@ public final class PrintServiceSettingsActivity extends BaseActivity {
         if (serviceStatus == null) return;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            PrintManager manager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-            boolean enabled = manager != null && manager.isPrintServiceEnabled(
-                    new ComponentName(this, FzPrintService.class));
+            boolean enabled = false;
+            try {
+                PrintManager manager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                enabled = manager != null && manager.isPrintServiceEnabled(
+                        new ComponentName(this, FzPrintService.class));
+            } catch (Throwable error) {
+                UsbLog.log(this, "print service status check failed: " + error);
+            }
             serviceStatus.setText(enabled
                     ? "Status: ON — Android Print menu में उपलब्ध है"
                     : "Status: OFF — पहले इसे ON करें");
