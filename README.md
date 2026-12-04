@@ -29,14 +29,16 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 ### Android Print menu (किसी भी ऐप से)
 
 1. पहली बार: **Settings → Printing** (कुछ फ़ोन में **Connection & sharing → Printing**) खोलें।
-2. **FZ Print** को ON करें। सूची में **HP LaserJet M1005** दिखेगा।
-3. अब Chrome, Photos, Gmail, Office या किसी भी ऐप में **Print** दबाएँ और destination में **HP LaserJet M1005** चुनें। M1005 USB से जुड़ा और चालू होना चाहिए।
+2. **FZ Print — HP LaserJet M1005** को ON करें, फिर उसी row पर **tap** करें। अंदर printer list में **HP LaserJet M1005** दिखेगा। Android की top-level Printing list में सिर्फ़ print services दिखती हैं; printer हर service के अंदर होता है।
+3. अब Chrome, Photos, Gmail, Office या किसी भी ऐप में **Print** दबाएँ, printer dropdown से **All printers** खोलें और **HP LaserJet M1005** चुनें। M1005 USB से जुड़ा और चालू होना चाहिए।
 4. पहली जॉब पर Android USB अनुमति माँग सकता है — **Allow** करें। अगर अनुमति न मिले, तो FZ Print खोलकर एक बार प्रिंटर कनेक्ट करें, फिर दोबारा प्रिंट करें।
 5. USB न मिलने पर भी **HP LaserJet M1005** destination सूची में रहता है, बस unavailable/grey दिखता है। केबल लगाते ही वह अपने आप available हो जाता है।
 6. MIUI/HyperOS जैसे कुछ फ़ोन background service से USB permission dialog नहीं दिखाते। ऐसे में FZ Print → **Android Print menu** → **कनेक्ट करें** से एक बार अनुमति दें; उसके बाद system Print सीधा चलेगा।
 7. अगर FZ Print ON होने पर भी destination न दिखे, तो ऐप को एक बार खोलें और MIUI/HyperOS में autostart/background permission दें; फिर Print dialog दोबारा खोलें।
 
 ऐप के अंदर वाला प्रीव्यू और paper/render settings सबसे ज़्यादा नियंत्रण देते हैं। System Print menu सीधा रास्ता है: वहाँ Android का अपना preview दिखता है और जॉब PDF के रूप में FZ Print को मिलती है, जिसे वही USB XQX pipeline प्रिंट करती है।
+
+**ज़रूरी:** Android का built-in **System printing service** (Default Print Service/Mopria) सिर्फ़ Wi-Fi/network IPP printers खोजता है; उसमें USB host support नहीं है। USB M1005 के लिए app का अपना print service ही सही तरीका है — इसलिए printer **FZ Print** service के अंदर जुड़ता है, built-in service के अंदर नहीं।
 
 ### Wi-Fi और नेटवर्क प्रिंटिंग
 

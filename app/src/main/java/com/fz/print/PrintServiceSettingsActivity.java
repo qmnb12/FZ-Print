@@ -16,8 +16,9 @@ import com.fz.print.core.UsbLog;
 import com.fz.print.printservice.FzPrintService;
 
 /**
- * Settings screen shown from Android's Printing settings. It explains how to
- * enable the service for the system Print dialog and shows the USB state.
+ * Printer setup screen shown from Android's Printing settings. Android lists
+ * print services at the top level and printers inside each service; this
+ * screen is the inside view for the single USB M1005.
  */
 public final class PrintServiceSettingsActivity extends BaseActivity {
 
@@ -31,30 +32,37 @@ public final class PrintServiceSettingsActivity extends BaseActivity {
         super.onCreate(state);
 
         LinearLayout body = Ui.vertical(this);
-        LinearLayout card = Ui.card(this);
-        card.addView(Ui.title(this, "Android Print menu"));
+
+        LinearLayout serviceCard = Ui.card(this);
+        serviceCard.addView(Ui.title(this, "System print"));
         TextView info = Ui.body(this,
-                "इसे ON करने के बाद किसी भी ऐप में Print दबाने पर "
-                        + "HP LaserJet M1005 दिखेगा। प्रिंट सीधे USB से जाएगा।");
+                "FZ Print Android का print service है। इसे ON करने पर "
+                        + "HP LaserJet M1005 इस service के अंदर जुड़ जाता है और "
+                        + "किसी भी ऐप के Print menu में दिखता है।");
         info.setPadding(0, dp(6), 0, dp(10));
-        card.addView(info);
+        serviceCard.addView(info);
 
         serviceStatus = Ui.body(this, "");
         serviceStatus.setPadding(0, 0, 0, dp(8));
-        card.addView(serviceStatus);
+        serviceCard.addView(serviceStatus);
 
         Button open = Ui.button(this, "Android print settings खोलें", true);
         open.setOnClickListener(view -> openPrintSettings());
-        card.addView(open);
+        serviceCard.addView(open);
 
         TextView note = Ui.body(this,
-                "Settings → Printing → FZ Print → ON. कुछ फ़ोन में Printing का विकल्प "
-                        + "Settings की खोज में मिलेगा।");
+                "Settings → Connection & sharing → Printing → FZ Print → ON. "
+                        + "फिर FZ Print row पर tap करके नीचे वाला printer देखें।");
         note.setPadding(0, dp(8), 0, 0);
-        card.addView(note);
+        serviceCard.addView(note);
+        Ui.addWithMargin(body, serviceCard, 0);
 
-        card.addView(Ui.divider(this, 16));
-        card.addView(Ui.title(this, "USB printer"));
+        LinearLayout printerCard = Ui.card(this);
+        printerCard.addView(Ui.title(this, "HP LaserJet M1005"));
+        TextView printerInfo = Ui.body(this,
+                "USB printer system print service के अंदर इसी नाम से जुड़ता है।");
+        printerInfo.setPadding(0, dp(6), 0, dp(10));
+        printerCard.addView(printerInfo);
 
         LinearLayout badge = Ui.row(this);
         usbDot = Ui.text(this, "●", 18f, 0xFF9AA5A0, true);
@@ -72,26 +80,27 @@ public final class PrintServiceSettingsActivity extends BaseActivity {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         connectParams.leftMargin = dp(8);
         badge.addView(connectButton, connectParams);
-        card.addView(badge);
+        printerCard.addView(badge);
 
         TextView tip = Ui.body(this,
                 "पहली बार प्रिंट करते समय Android USB अनुमति मांग सकता है। "
                         + "अनुमति देने पर जॉब अपने आप शुरू हो जाएगी।");
         tip.setPadding(0, dp(10), 0, 0);
-        card.addView(tip);
+        printerCard.addView(tip);
+        Ui.addWithMargin(body, printerCard, 12);
 
-        Ui.addWithMargin(body, card, 0);
+        LinearLayout printCard = Ui.card(this);
+        printCard.addView(Ui.title(this, "प्रिंट कैसे करें"));
+        TextView print = Ui.body(this,
+                "किसी भी ऐप में Print → printer dropdown → All printers → "
+                        + "HP LaserJet M1005 चुनें।\n\n"
+                        + "या फ़ाइल खोलकर Share → FZ Print चुनें; वहाँ पूरा "
+                        + "preview और paper/render settings मिलेंगे।");
+        print.setPadding(0, dp(6), 0, 0);
+        printCard.addView(print);
+        Ui.addWithMargin(body, printCard, 12);
 
-        LinearLayout shareCard = Ui.card(this);
-        shareCard.addView(Ui.title(this, "दूसरा तरीका: Share"));
-        TextView share = Ui.body(this,
-                "किसी फ़ाइल को खोलकर Share → FZ Print चुनें। वहाँ FZ Print का "
-                        + "पूरा प्रीव्यू और paper/render settings मिलेंगे।");
-        share.setPadding(0, dp(6), 0, 0);
-        shareCard.addView(share);
-        Ui.addWithMargin(body, shareCard, 12);
-
-        buildScreen("FZ Print service", "Android Print menu + USB printer", true, body);
+        buildScreen("HP LaserJet M1005", "System print + USB", true, body);
         refresh();
     }
 
@@ -119,11 +128,11 @@ public final class PrintServiceSettingsActivity extends BaseActivity {
                 UsbLog.log(this, "print service status check failed: " + error);
             }
             serviceStatus.setText(enabled
-                    ? "Status: ON — Android Print menu में उपलब्ध है"
+                    ? "Status: ON — printer system print में जुड़ा है"
                     : "Status: OFF — पहले इसे ON करें");
             serviceStatus.setTextColor(enabled ? 0xFF2E7D32 : 0xFFB3261E);
         } else {
-            serviceStatus.setText("Status: Android की Printing settings में FZ Print ON करें");
+            serviceStatus.setText("Status: Printing settings में FZ Print ON करें");
             serviceStatus.setTextColor(Ui.MUTED);
         }
 

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FZ Print</string>
+    <string name="print_service_name">FZ Print — HP LaserJet M1005</string>
 </resources>
