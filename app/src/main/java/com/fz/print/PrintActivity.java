@@ -177,6 +177,20 @@ public final class PrintActivity extends BaseActivity {
         if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
             readShare(intent);
         }
+        if (Intent.ACTION_VIEW.equals(action)) {
+            Uri data = intent.getData();
+            if (data != null) {
+                uris.clear();
+                uris.add(data);
+            }
+            if (typeHint == null || typeHint.isEmpty()) {
+                String viewType = intent.getType();
+                if (viewType != null) typeHint = viewType;
+            }
+            if (!uris.isEmpty()) {
+                documentName = DocumentPrep.displayName(this, uris.get(0));
+            }
+        }
         if (uris.isEmpty() && filePath == null && sharedText == null) {
             String text = intent.getStringExtra(Intent.EXTRA_TEXT);
             if (text != null && !text.trim().isEmpty()) {
@@ -768,6 +782,9 @@ public final class PrintActivity extends BaseActivity {
                 final File ready = file;
                 final int pageTotal = count;
                 if (count < 1) throw new IllegalStateException("The document has no printable pages.");
+                com.fz.print.core.UsbLog.log(this, "prepared " + documentName
+                        + " | type=" + typeHint + " | pages=" + pageTotal
+                        + " | size=" + ready.length());
                 runOnUiThread(() -> {
                     if (generation != loadGeneration || isFinishing() || isDestroyed()) return;
                     pdf = ready;
@@ -785,6 +802,10 @@ public final class PrintActivity extends BaseActivity {
                     showPasswordDialog();
                 });
             } catch (Throwable error) {
+                com.fz.print.core.UsbLog.log(this, "prepare failed: " + documentName
+                        + " | type=" + typeHint
+                        + " | uri=" + (uris.isEmpty() ? "?" : uris.get(0))
+                        + " | error=" + message(error));
                 runOnUiThread(() -> {
                     if (generation != loadGeneration || isFinishing() || isDestroyed()) return;
                     previewStatus.setText(message(error));

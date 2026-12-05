@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
 import android.text.Html;
@@ -20,6 +21,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -53,14 +56,34 @@ public final class TextPdfBuilder {
 
         boolean html = isHtml(displayName, mime);
         CharSequence content;
-        content = html ? Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY) : text;
+        // Spreadsheet rows use tabs between cells. Draw them as fixed-width
+        // columns so adjacent cells never run into each other.
+        boolean tabular = !html && text.indexOf('\t') >= 0;
+        if (html) {
+            content = Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY);
+        } else {
+            content = tabular ? expandTabs(text, 4) : text;
+        }
 
         TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         paint.setColor(Color.BLACK);
         paint.setTextSize(11f);
+        if (tabular) {
+            paint.setTypeface(Typeface.MONOSPACE);
+            paint.setTextSize(9f);
+        }
 
         int width = Math.max(60, Math.round(page.widthPt - marginPt * 2f));
         float usableHeight = Math.max(40f, page.heightPt - marginPt * 2f);
+        if (tabular) {
+            int longest = longestLine(content);
+            float advance = paint.measureText("0000000000") / 10f;
+            float needed = longest * advance;
+            if (needed > width && longest > 0) {
+                paint.setTextSize(Math.max(6.5f,
+                        paint.getTextSize() * width / needed));
+            }
+        }
 
         StaticLayout layout = StaticLayout.Builder
                 .obtain(content, 0, content.length(), paint, width)
@@ -125,6 +148,40 @@ public final class TextPdfBuilder {
         return output;
     }
 
+    private static String expandTabs(String text, int tabSize) {
+        StringBuilder output = new StringBuilder(text.length() + 64);
+        int column = 0;
+        for (int index = 0; index < text.length(); index++) {
+            char value = text.charAt(index);
+            if (value == '\n') {
+                output.append(value);
+                column = 0;
+            } else if (value == '\t') {
+                int spaces = tabSize - (column % tabSize);
+                for (int count = 0; count < spaces; count++) output.append(' ');
+                column += spaces;
+            } else {
+                output.append(value);
+                column++;
+            }
+        }
+        return output.toString();
+    }
+
+    private static int longestLine(CharSequence text) {
+        int longest = 0;
+        int current = 0;
+        for (int index = 0; index < text.length(); index++) {
+            if (text.charAt(index) == '\n') {
+                if (current > longest) longest = current;
+                current = 0;
+            } else {
+                current++;
+            }
+        }
+        return Math.max(longest, current);
+    }
+
     public static String preview(Context context, Uri uri, int limit) throws IOException {
         byte[] data = read(context, uri);
         String text;
@@ -161,6 +218,18 @@ public final class TextPdfBuilder {
 
     private static String decode(byte[] data, String name, String mime) throws UnsupportedException {
         if (data.length == 0) return "";
+        // WhatsApp and some file managers often hand over a generic MIME type
+        // and a name without an extension. Trust the file contents first.
+        if (isZip(data)) return decodeZip(data, name, mime);
+        if (isOle(data)) {
+            if (isLegacyWord(name, mime)) {
+                throw new UnsupportedException(
+                        "पुरानी Word .doc फ़ाइल सीधे सपोर्टेड नहीं है। "
+                                + "कृपया इसे .docx में सेव करके भेजें।");
+            }
+            return XlsReader.read(data);
+        }
+        if (isXls(name, mime)) return XlsReader.read(data);
         if (isDocx(name, mime)) return decodeDocx(data);
         if (isXlsx(name, mime)) return decodeXlsx(data);
         if (isPptx(name, mime)) return decodePptx(data);
@@ -241,7 +310,7 @@ public final class TextPdfBuilder {
 
         List<String> names = new ArrayList<>();
         for (String name : entries.keySet()) {
-            if (name.matches("xl/worksheets/sheet\\d+\\.xml")) names.add(name);
+            if (name.matches("xl/worksheets/[^/]+\\.xml")) names.add(name);
         }
         Collections.sort(names, TextPdfBuilder::compareSheetNames);
         if (names.isEmpty()) {
@@ -331,22 +400,26 @@ public final class TextPdfBuilder {
             int event = parser.getEventType();
             StringBuilder row = null;
             int nextColumn = 0;
+            int previousColumn = -1;
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG) {
                     String name = parser.getName();
                     if ("row".equals(name)) {
                         row = new StringBuilder();
                         nextColumn = 0;
+                        previousColumn = -1;
                     } else if ("c".equals(name) && row != null) {
                         String reference = attribute(parser, "r");
                         String type = attribute(parser, "t");
                         int column = columnIndex(reference, nextColumn);
-                        while (nextColumn < column) {
+                        int tabs = previousColumn < 0
+                                ? column : column - previousColumn;
+                        for (int index = 0; index < tabs; index++) {
                             row.append('\t');
-                            nextColumn++;
                         }
                         String value = cellText(parser, type, shared);
                         row.append(value);
+                        previousColumn = column;
                         nextColumn = column + 1;
                     }
                 } else if (event == XmlPullParser.END_TAG && "row".equals(parser.getName())) {
@@ -388,7 +461,36 @@ public final class TextPdfBuilder {
         if ("b".equals(type)) {
             return "1".equals(value.trim()) ? "TRUE" : "FALSE";
         }
+        if (type == null || type.isEmpty() || "n".equals(type)) {
+            return formatNumber(value);
+        }
         return value;
+    }
+
+    /**
+     * Trims floating-point noise such as 4.1500000000000004 down to 4.15
+     * without losing real spreadsheet precision.
+     */
+    private static String formatNumber(String raw) {
+        String value = raw.trim();
+        if (value.isEmpty()) return "";
+        try {
+            double number = Double.parseDouble(value);
+            if (Double.isNaN(number) || Double.isInfinite(number)) return value;
+            return formatNumber(number);
+        } catch (NumberFormatException ignored) {
+            return value;
+        }
+    }
+
+    private static String formatNumber(double value) {
+        if (value == Math.rint(value) && Math.abs(value) < 1e15) {
+            return Long.toString((long) value);
+        }
+        BigDecimal decimal = BigDecimal.valueOf(value)
+                .round(new java.math.MathContext(12, RoundingMode.HALF_UP))
+                .stripTrailingZeros();
+        return decimal.toPlainString();
     }
 
     private static String attribute(XmlPullParser parser, String name) {
@@ -504,6 +606,94 @@ public final class TextPdfBuilder {
                 Html.FROM_HTML_MODE_LEGACY).toString().trim();
         if (text.isEmpty()) throw new UnsupportedException("ODT में टेक्स्ट नहीं मिला।");
         return text;
+    }
+
+    private static String decodeZip(byte[] data, String name, String mime)
+            throws UnsupportedException {
+        String kind = zipKind(data);
+        if ("docx".equals(kind)) return decodeDocx(data);
+        if ("xlsx".equals(kind)) return decodeXlsx(data);
+        if ("pptx".equals(kind)) return decodePptx(data);
+        if ("odt".equals(kind)) return decodeOdt(data);
+        // A few producers use unusual entry names. Fall back to the name and
+        // MIME type that came with the share before giving up.
+        if (isDocx(name, mime)) return decodeDocx(data);
+        if (isXlsx(name, mime)) return decodeXlsx(data);
+        if (isPptx(name, mime)) return decodePptx(data);
+        if (isOdt(name, mime)) return decodeOdt(data);
+        throw new UnsupportedException(
+                "Office फ़ाइल के अंदर सपोर्टेड दस्तावेज़ नहीं मिला।");
+    }
+
+    /**
+     * Inspects a ZIP package without fully extracting it. This makes XLSX,
+     * DOCX and PPTX work even when WhatsApp supplies the wrong MIME type or
+     * an extension-less display name.
+     */
+    private static String zipKind(byte[] data) {
+        ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data));
+        try {
+            boolean odt = false;
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                String name = entry.getName().toLowerCase(Locale.ROOT);
+                if ("word/document.xml".equals(name)) return "docx";
+                if ("xl/workbook.xml".equals(name)
+                        || name.startsWith("xl/worksheets/")) return "xlsx";
+                if (name.startsWith("ppt/slides/")) return "pptx";
+                if ("content.xml".equals(name)) odt = true;
+                if ("mimetype".equals(name)) {
+                    byte[] buffer = new byte[96];
+                    int count = zip.read(buffer);
+                    if (count > 0) {
+                        String type = new String(buffer, 0, count, StandardCharsets.UTF_8);
+                        if (type.contains("opendocument.text")) odt = true;
+                    }
+                }
+            }
+            return odt ? "odt" : "";
+        } catch (IOException ignored) {
+            return "";
+        } finally {
+            try {
+                zip.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private static boolean isZip(byte[] data) {
+        if (data.length < 4) return false;
+        int first = data[0] & 0xFF;
+        int second = data[1] & 0xFF;
+        int third = data[2] & 0xFF;
+        int fourth = data[3] & 0xFF;
+        return first == 0x50 && second == 0x4B
+                && ((third == 0x03 && fourth == 0x04)
+                || (third == 0x05 && fourth == 0x06)
+                || (third == 0x07 && fourth == 0x08));
+    }
+
+    private static boolean isOle(byte[] data) {
+        return data.length >= 8
+                && (data[0] & 0xFF) == 0xD0 && (data[1] & 0xFF) == 0xCF
+                && (data[2] & 0xFF) == 0x11 && (data[3] & 0xFF) == 0xE0
+                && (data[4] & 0xFF) == 0xA1 && (data[5] & 0xFF) == 0xB1
+                && (data[6] & 0xFF) == 0x1A && (data[7] & 0xFF) == 0xE1;
+    }
+
+    private static boolean isXls(String name, String mime) {
+        String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".xls") || lower.endsWith(".xlsm")
+                || lower.endsWith(".xlt") || lower.endsWith(".xltx")
+                || lower.endsWith(".xltm");
+    }
+
+    private static boolean isLegacyWord(String name, String mime) {
+        String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".doc") || lower.endsWith(".dot")) return true;
+        String value = mime == null ? "" : mime.toLowerCase(Locale.ROOT);
+        return value.contains("application/msword") || value.contains("ms-word");
     }
 
     private static boolean isDocx(String name, String mime) {

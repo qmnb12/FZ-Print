@@ -508,14 +508,21 @@ public final class M1005Activity extends BaseActivity {
     }
 
     private boolean isText(String name, String type) {
-        if (type != null && (type.startsWith("text/")
-                || "application/json".equalsIgnoreCase(type)
-                || type.toLowerCase(Locale.ROOT).contains("wordprocessingml.document"))) return true;
+        String mime = type == null ? "" : type.toLowerCase(Locale.ROOT);
+        if (mime.startsWith("text/")
+                || "application/json".equals(mime)
+                || mime.contains("wordprocessingml.document")
+                || mime.contains("spreadsheetml.sheet")
+                || mime.contains("presentationml.presentation")
+                || mime.contains("vnd.ms-excel")
+                || mime.contains("opendocument.text")) return true;
         String lower = name.toLowerCase(Locale.ROOT);
         return lower.endsWith(".txt") || lower.endsWith(".html") || lower.endsWith(".htm")
                 || lower.endsWith(".md") || lower.endsWith(".csv")
                 || lower.endsWith(".log") || lower.endsWith(".json")
-                || lower.endsWith(".docx");
+                || lower.endsWith(".docx") || lower.endsWith(".xlsx")
+                || lower.endsWith(".xls") || lower.endsWith(".pptx")
+                || lower.endsWith(".odt");
     }
 
     @Override

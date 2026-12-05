@@ -62,11 +62,13 @@ FZ Print एक सीधा Android प्रिंट ऐप है — NokoPr
 
 ## फ़ीचर
 
-- **फ़ाइलें**: PDF (password-protected सहित), JPG, PNG, WebP, BMP, GIF, HEIC/HEIF (Android 9+), TXT, CSV, HTML, Markdown, JSON, XML, LOG, DOCX, XLSX, PPTX, ODT और EML।
+- **फ़ाइलें**: PDF (password-protected सहित), JPG, PNG, WebP, BMP, GIF, HEIC/HEIF (Android 9+), TXT, CSV, HTML, Markdown, JSON, XML, LOG, DOCX, XLS, XLSX, PPTX, ODT और EML।
 - **पेपर**: A4, Letter, Legal, A5, A6, B5, 4×6 और custom size (25–500 mm)।
 - **लेआउट**: Copies 1–99, Pages (`1-3,5`), Reverse page order, Colour/Grayscale, Double-sided (long/short edge), Orientation, Quality, Media type, Scaling, Margins और Photo grid।
 - **फ़ोटो**: एक साथ कई फ़ोटो, EXIF orientation, 1/2/4/6/9 प्रति पेज, fit/fill।
-- **Office**: DOCX/XLSX/PPTX/ODT से टेक्स्ट निकालकर PDF बनाया जाता है (formatting, images और charts नहीं)।
+- **Office**: DOCX/XLS/XLSX/PPTX/ODT से टेक्स्ट निकालकर PDF बनाया जाता है (formatting, images और charts नहीं)।
+- **WhatsApp/फ़ाइल मैनेजर**: generic MIME या बिना extension वाली फ़ाइल भी file content देखकर पहचानी जाती है; Excel के लिए पुराना `.xls` और नया `.xlsx` दोनों चलते हैं।
+- **Open with**: PDF/Office/टेक्स्ट फ़ाइल पर "Open with → FZ Print" चुनकर सीधे प्रिंट स्क्रीन खोल सकते हैं (`ACTION_VIEW`)।
 - **Recent** सूची (आखिरी 6 single-file picks; long-press से हटाएँ)।
 - **प्रिंटर प्रबंधन**: auto-discovery, manual add, saved printers, long-press से status/remove।
 - **प्रीव्यू**: चुने हुए पेपर के अनुपात में पेज, पेज बदलने के बटन, कुल पेज संख्या और tap-to-zoom full-screen viewer (pinch/drag/double-tap)।
@@ -146,7 +148,7 @@ sh tools/build-xqx.sh
 - IPPS में self-signed certificate वाले प्रिंटर HTTPS पर connect नहीं हो सकते; तब HTTP fallback की कोशिश होती है।
 - IPP authentication सिर्फ़ HTTP Basic है; Digest/NTLM नहीं।
 - Web print screenshot-based PDF बनाता है, इसलिए quality स्क्रीन width (~130 dpi A4) तक सीमित है; बहुत लंबे पेज पहले 30 पेज तक।
-- DOCX/XLSX/PPTX/ODT में सिर्फ़ टेक्स्ट निकाला जाता है; images, table styling और fonts वैसे नहीं रहते।
+- DOCX/XLS/XLSX/PPTX/ODT में सिर्फ़ टेक्स्ट निकाला जाता है; images, table styling और fonts वैसे नहीं रहते। XLS में dates अंकों के रूप में दिख सकती हैं।
 - HEIC/HEIF decoding Android 9 (API 28) या नए डिवाइस पर ही उपलब्ध है।
 - M1005 पर 4×6 पेपर सपोर्टेड नहीं है।
 
@@ -182,7 +184,8 @@ app/src/main/java/com/fz/print/
      DocumentPrep.java        किसी भी input को PDF में बदलना
      PageSpec.java            पेपर साइज़ (standard + custom)
      PhotoPdfBuilder.java     फ़ोटो से PDF (grid layout)
-     TextPdfBuilder.java      टेक्स्ट/HTML/DOCX/XLSX/PPTX/ODT से PDF
+     TextPdfBuilder.java      टेक्स्ट/HTML/DOCX/XLS/XLSX/PPTX/ODT से PDF
+     XlsReader.java           legacy .xls (BIFF5/BIFF8) टेक्स्ट रीडर
      M1005Printer.java        PDF → PBM → XQX → USB orchestration
      PdfRaster.java           600 dpi 1-bit PBM और preview bitmaps
      XqxEncoder.java          libxqx.so encoder चलाना

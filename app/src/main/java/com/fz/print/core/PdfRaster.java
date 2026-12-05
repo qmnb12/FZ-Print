@@ -253,7 +253,7 @@ public final class PdfRaster {
         int[] current = new int[sourceWidth + 2];
         int[] next = new int[sourceWidth + 2];
         int bias = (clamp(darkness, 0, 100) - 50) * 2;
-        boolean halftone = dither || hasMidtones(source);
+        boolean halftone = dither && hasMidtones(source);
 
         for (int y = 0; y < sourceHeight; y++) {
             source.getPixels(row, 0, sourceWidth, 0, y, sourceWidth, 1);
